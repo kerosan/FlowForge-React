@@ -1,0 +1,359 @@
+import React, { useEffect } from 'react';
+import { useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
+import {
+  Box,
+  Braces,
+  Code2,
+  Cpu,
+  Database,
+  GitBranch,
+  Layers,
+  Palette,
+  Repeat,
+  Sparkles,
+  Zap,
+} from 'lucide-react';
+import { BaseNodeCard, type HandleDef } from './BaseNodeCard';
+import type {
+  ActionNodeData,
+  ComponentNodeData,
+  ConditionNodeData,
+  EventHandlerNodeData,
+  HookNodeData,
+  JsxElementNodeData,
+  ListMapNodeData,
+  StoreNodeData,
+  StyleNodeData,
+  UseEffectNodeData,
+  UseStateNodeData,
+} from '../../types/flow';
+
+export const ComponentNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as ComponentNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={d.name || 'Component'}
+      badge="COMP"
+      accentColor="#34d399"
+      icon={<Box className="h-3.5 w-3.5" />}
+      inputs={[
+        { id: 'hooks-in', label: 'hooks / store', kind: 'state' },
+        { id: 'jsx-in', label: 'root JSX', kind: 'jsx' },
+      ]}
+      outputs={[{ id: 'props-out', label: 'props', kind: 'state' }]}
+    >
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+          {d.exportDefault ? 'export default' : 'export'}
+        </span>
+        <span className="text-slate-400">
+          {d.props.length} {d.props.length === 1 ? 'prop' : 'props'}
+        </span>
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const StoreNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as StoreNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={d.storeName || 'store'}
+      badge="STORE"
+      accentColor="#818cf8"
+      icon={<Database className="h-3.5 w-3.5" />}
+      inputs={[{ id: 'action-in', label: 'actions', kind: 'flow' }]}
+      outputs={[
+        { id: 'state-out', label: 'state', kind: 'state' },
+        { id: 'dispatch-out', label: 'dispatch', kind: 'flow' },
+      ]}
+    >
+      <div className="space-y-1">
+        <div className="flex flex-wrap gap-1">
+          {d.fields.slice(0, 3).map((f) => (
+            <span
+              key={f.id}
+              className="rounded bg-indigo-950/60 px-1.5 py-0.5 font-mono text-[10px] text-indigo-300 border border-indigo-500/20"
+            >
+              {f.key}: {f.initialValue}
+            </span>
+          ))}
+          {d.fields.length > 3 && (
+            <span className="text-[10px] text-slate-400">+{d.fields.length - 3}</span>
+          )}
+        </div>
+        <div className="text-[10px] text-slate-400">
+          {d.cases.length} reducer {d.cases.length === 1 ? 'case' : 'cases'}
+        </div>
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const ActionNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as ActionNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={d.actionType || 'ACTION'}
+      badge="ACTION"
+      accentColor="#fbbf24"
+      icon={<Zap className="h-3.5 w-3.5" />}
+      inputs={[{ id: 'trigger-in', label: 'trigger', kind: 'flow' }]}
+      outputs={[
+        { id: 'store-out', label: 'to store', kind: 'flow' },
+        { id: 'next-out', label: 'then ->', kind: 'flow' },
+      ]}
+    >
+      <div className="truncate font-mono text-[10px] text-amber-200/90">
+        {d.payloadExpr ? `payload: ${d.payloadExpr}` : d.reducerEffect || 'dispatch action'}
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const UseStateNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as UseStateNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={`useState(${d.varName || 'state'})`}
+      badge="HOOK"
+      accentColor="#38bdf8"
+      icon={<Braces className="h-3.5 w-3.5" />}
+      inputs={[{ id: 'set-in', label: 'trigger set', kind: 'flow' }]}
+      outputs={[{ id: 'value-out', label: d.varName || 'value', kind: 'state' }]}
+    >
+      <div className="space-y-0.5 font-mono text-[10px]">
+        <div className="truncate text-sky-300">
+          [{d.varName}, {d.setterName}]
+        </div>
+        <div className="truncate text-slate-400">
+          init: {d.initialValue}
+        </div>
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const UseEffectNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as UseEffectNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={d.label || 'useEffect'}
+      badge="EFFECT"
+      accentColor="#a78bfa"
+      icon={<Sparkles className="h-3.5 w-3.5" />}
+      inputs={[{ id: 'deps-in', label: 'deps []', kind: 'state' }]}
+      outputs={[{ id: 'flow-out', label: 'run flow', kind: 'flow' }]}
+    >
+      <div className="truncate font-mono text-[10px] text-violet-300">
+        {d.bodyCode || '// effect body'}
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const HookNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as HookNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={`${d.hookKind}(${d.varName})`}
+      badge={d.hookKind.replace('use', '').toUpperCase()}
+      accentColor="#c084fc"
+      icon={<Cpu className="h-3.5 w-3.5" />}
+      inputs={[{ id: 'deps-in', label: 'deps []', kind: 'state' }]}
+      outputs={[{ id: 'value-out', label: d.varName || 'ref/val', kind: 'state' }]}
+    >
+      <div className="truncate font-mono text-[10px] text-purple-200">
+        {d.expression}
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const EventHandlerNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as EventHandlerNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={d.handlerName || 'handleEvent'}
+      badge={d.eventType}
+      accentColor="#f59e0b"
+      icon={<Zap className="h-3.5 w-3.5" />}
+      outputs={[
+        { id: 'flow-out', label: 'execute ->', kind: 'flow' },
+        { id: 'bind-out', label: 'bind JSX', kind: 'flow' },
+      ]}
+    >
+      <div className="flex items-center gap-1.5 text-[10px] text-amber-200/80">
+        <span>{d.eventType}</span>
+        {d.preventDefault && (
+          <span className="rounded bg-amber-950/80 px-1 py-0.5 font-mono text-[9px] text-amber-300">
+            preventDefault
+          </span>
+        )}
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const ConditionNode: React.FC<NodeProps> = ({ id, data, selected }) => {
+  const d = data as ConditionNodeData;
+  const updateInternals = useUpdateNodeInternals();
+
+  useEffect(() => {
+    updateInternals(id);
+  }, [id, d.mode, updateInternals]);
+
+  const exprPreview =
+    d.operator === 'custom'
+      ? d.customExpr || 'custom'
+      : d.operator === 'truthy'
+        ? `Boolean(${d.leftOperand || '?'})`
+        : d.operator === 'falsy'
+          ? `!${d.leftOperand || '?'}`
+          : `${d.leftOperand || '?'} ${d.operator} ${d.rightOperand}`;
+
+  const inputs: HandleDef[] =
+    d.mode === 'jsx'
+      ? [
+          { id: 'state-in', label: 'cond data', kind: 'state' },
+          { id: 'true-jsx-in', label: 'if true JSX', kind: 'jsx' },
+          { id: 'false-jsx-in', label: 'if false JSX', kind: 'jsx' },
+        ]
+      : [
+          { id: 'state-in', label: 'cond data', kind: 'state' },
+          { id: 'flow-in', label: 'trigger', kind: 'flow' },
+        ];
+
+  const outputs: HandleDef[] =
+    d.mode === 'jsx'
+      ? [{ id: 'jsx-out', label: 'branch JSX', kind: 'jsx' }]
+      : [
+          { id: 'true-flow', label: 'true ->', kind: 'flow' },
+          { id: 'false-flow', label: 'false ->', kind: 'flow' },
+        ];
+
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={d.label || 'Branch'}
+      badge={d.mode === 'jsx' ? 'TERNARY' : 'IF / ELSE'}
+      accentColor="#fb923c"
+      icon={<GitBranch className="h-3.5 w-3.5" />}
+      inputs={inputs}
+      outputs={outputs}
+    >
+      <div className="truncate font-mono text-[10px] text-orange-200">
+        {exprPreview}
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const ListMapNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as ListMapNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={`${d.arrayExpr || 'items'}.map()`}
+      badge="MAP"
+      accentColor="#2dd4bf"
+      icon={<Repeat className="h-3.5 w-3.5" />}
+      inputs={[
+        { id: 'array-in', label: 'array', kind: 'state' },
+        { id: 'item-jsx-in', label: 'item JSX', kind: 'jsx' },
+      ]}
+      outputs={[
+        { id: 'item-out', label: d.itemVar || 'item', kind: 'state' },
+        { id: 'jsx-out', label: 'mapped JSX', kind: 'jsx' },
+      ]}
+    >
+      <div className="font-mono text-[10px] text-teal-200">
+        ({d.itemVar}, {d.indexVar || '_'}) =&gt; key={'{' + d.keyExpr + '}'}
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const StyleNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as StyleNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={d.label || 'Styles'}
+      badge={d.styleMode.toUpperCase()}
+      accentColor="#fb7185"
+      icon={<Palette className="h-3.5 w-3.5" />}
+      outputs={[{ id: 'style-out', label: 'apply style', kind: 'style' }]}
+    >
+      <div className="flex items-center gap-2">
+        <span
+          className="inline-block h-4 w-4 shrink-0 rounded border border-slate-600"
+          style={{ backgroundColor: d.bgColor || 'transparent' }}
+        />
+        <span className="truncate text-[10px] text-rose-200">
+          {d.display} • p:{d.padding || '0'} • r:{d.borderRadius || '0'}
+        </span>
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const JsxElementNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as JsxElementNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={d.label || `<${d.tag}>`}
+      badge={`<${d.tag}>`}
+      accentColor="#10b981"
+      icon={<Code2 className="h-3.5 w-3.5" />}
+      inputs={[
+        { id: 'data-in', label: 'data', kind: 'state' },
+        { id: 'style-in', label: 'style', kind: 'style' },
+        { id: 'event-in', label: 'event', kind: 'flow' },
+        { id: 'children-in', label: 'children', kind: 'jsx' },
+      ]}
+      outputs={[{ id: 'jsx-out', label: 'JSX out', kind: 'jsx' }]}
+    >
+      <div className="space-y-0.5">
+        {d.textContent && (
+          <div className="truncate font-mono text-[10px] text-emerald-200">
+            "{d.textContent}"
+          </div>
+        )}
+        {d.props.length > 0 && (
+          <div className="flex items-center gap-1 text-[10px] text-slate-400">
+            <Layers className="h-3 w-3" />
+            <span>
+              {d.props.length} {d.props.length === 1 ? 'attr' : 'attrs'}
+            </span>
+          </div>
+        )}
+        {!d.textContent && d.props.length === 0 && (
+          <div className="text-[10px] text-slate-500">Container / Element</div>
+        )}
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const STUDIO_NODE_TYPES = {
+  component: ComponentNode,
+  store: StoreNode,
+  action: ActionNode,
+  useState: UseStateNode,
+  useEffect: UseEffectNode,
+  hook: HookNode,
+  eventHandler: EventHandlerNode,
+  condition: ConditionNode,
+  listMap: ListMapNode,
+  style: StyleNode,
+  jsxElement: JsxElementNode,
+};

@@ -1,0 +1,182 @@
+import type { Edge, Node } from '@xyflow/react';
+
+export type PortKind = 'state' | 'flow' | 'jsx' | 'style';
+
+export type StudioNodeType =
+  | 'component'
+  | 'store'
+  | 'action'
+  | 'useState'
+  | 'useEffect'
+  | 'hook'
+  | 'eventHandler'
+  | 'condition'
+  | 'listMap'
+  | 'style'
+  | 'jsxElement';
+
+export interface PropField {
+  id: string;
+  name: string;
+  type: string;
+  defaultValue: string;
+}
+
+export interface StoreField {
+  id: string;
+  key: string;
+  type: string;
+  initialValue: string;
+}
+
+export interface ReducerCase {
+  id: string;
+  actionType: string;
+  payloadType: string;
+  updaterCode: string;
+}
+
+export interface JsxPropItem {
+  id: string;
+  key: string;
+  value: string;
+  isExpression: boolean;
+}
+
+export interface ComponentNodeData extends Record<string, unknown> {
+  label: string;
+  name: string;
+  props: PropField[];
+  exportDefault: boolean;
+}
+
+export interface StoreNodeData extends Record<string, unknown> {
+  label: string;
+  storeName: string;
+  fields: StoreField[];
+  cases: ReducerCase[];
+}
+
+export interface ActionNodeData extends Record<string, unknown> {
+  label: string;
+  actionType: string;
+  payloadExpr: string;
+  reducerEffect: string;
+}
+
+export interface UseStateNodeData extends Record<string, unknown> {
+  label: string;
+  varName: string;
+  setterName: string;
+  valueType: string;
+  initialValue: string;
+  setterExpression: string;
+}
+
+export interface UseEffectNodeData extends Record<string, unknown> {
+  label: string;
+  deps: string;
+  bodyCode: string;
+  cleanupCode: string;
+}
+
+export interface HookNodeData extends Record<string, unknown> {
+  label: string;
+  hookKind: 'useMemo' | 'useCallback' | 'useRef';
+  varName: string;
+  expression: string;
+  deps: string;
+  tsType: string;
+}
+
+export interface EventHandlerNodeData extends Record<string, unknown> {
+  label: string;
+  handlerName: string;
+  eventType: 'onClick' | 'onChange' | 'onSubmit' | 'onKeyDown' | 'custom';
+  preventDefault: boolean;
+  customBody: string;
+}
+
+export interface ConditionNodeData extends Record<string, unknown> {
+  label: string;
+  mode: 'jsx' | 'flow';
+  leftOperand: string;
+  operator: '===' | '!==' | '>' | '>=' | '<' | '<=' | 'truthy' | 'falsy' | 'custom';
+  rightOperand: string;
+  customExpr: string;
+}
+
+export interface ListMapNodeData extends Record<string, unknown> {
+  label: string;
+  arrayExpr: string;
+  itemVar: string;
+  indexVar: string;
+  keyExpr: string;
+}
+
+export interface StyleNodeData extends Record<string, unknown> {
+  label: string;
+  styleMode: 'tailwind' | 'inline' | 'cssModule';
+  className: string;
+  display: 'block' | 'flex' | 'grid' | 'inline-flex';
+  flexDirection: 'row' | 'col';
+  alignItems: 'stretch' | 'center' | 'start' | 'end';
+  justifyContent: 'start' | 'center' | 'between' | 'end';
+  gap: string;
+  padding: string;
+  bgColor: string;
+  textColor: string;
+  borderRadius: string;
+  border: string;
+  fontSize: string;
+  fontWeight: '400' | '500' | '600' | '700';
+  customCss: string;
+}
+
+export interface JsxElementNodeData extends Record<string, unknown> {
+  label: string;
+  tag: string;
+  textContent: string;
+  props: JsxPropItem[];
+}
+
+export type StudioNodeData =
+  | ComponentNodeData
+  | StoreNodeData
+  | ActionNodeData
+  | UseStateNodeData
+  | UseEffectNodeData
+  | HookNodeData
+  | EventHandlerNodeData
+  | ConditionNodeData
+  | ListMapNodeData
+  | StyleNodeData
+  | JsxElementNodeData;
+
+export type StudioNode = Node<StudioNodeData, StudioNodeType>;
+export type StudioEdge = Edge<{ portKind?: PortKind; label?: string }>;
+
+export interface CodegenOptions {
+  language: 'typescript' | 'javascript';
+  modularStore: boolean;
+}
+
+export interface GeneratedFile {
+  filename: string;
+  language: 'tsx' | 'ts' | 'css' | 'jsx' | 'js';
+  content: string;
+}
+
+export interface CodegenResult {
+  files: GeneratedFile[];
+  warnings: string[];
+}
+
+export interface PaletteItemMeta {
+  type: StudioNodeType;
+  category: 'state' | 'hooks' | 'logic' | 'ui';
+  title: string;
+  subtitle: string;
+  accent: string;
+  badge: string;
+}
