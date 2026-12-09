@@ -170,10 +170,13 @@ export const CodeAndPreviewPanel: React.FC<CodeAndPreviewPanelProps> = ({
   const currentFile =
     codegen.files.find((f) => f.filename === selectedFilename) || codegen.files[0];
 
+  const previewSourceKey = JSON.stringify(
+    codegen.files.map((file) => [file.filename, file.content]),
+  );
   const compiled = useMemo(() => {
     if (activeTab !== 'preview') return null;
     return compileLiveComponent(codegen);
-  }, [activeTab, codegen]);
+  }, [activeTab, previewSourceKey]);
 
   const handleCopy = async () => {
     if (!currentFile) return;
