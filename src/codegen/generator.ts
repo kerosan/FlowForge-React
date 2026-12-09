@@ -1439,6 +1439,7 @@ export function generateCodeFromGraph(
 
     // Root JSX
     let rootJsx = '';
+    let rootReturnExpr = '';
     if (compNode) {
       const renderNode = nodes.find((node) => node.type === 'componentRender');
       if (renderNode) {
@@ -1447,15 +1448,34 @@ export function generateCodeFromGraph(
           const nb = nodeMap.get(b.source);
           return (na?.position.y ?? 0) - (nb?.position.y ?? 0);
         });
-        const renderedRoots = renderEdges
-          .map((edge) => renderJsx(edge.source, new Set()))
-          .filter(Boolean);
+        const onlyRenderEdge = renderEdges.length === 1 ? renderEdges[0] : undefined;
+        const returnSource = onlyRenderEdge
+          ? nodeMap.get(onlyRenderEdge.source)
+          : undefined;
+        const returnEdge =
+          onlyRenderEdge?.sourceHandle === 'result-out' &&
+          returnSource?.type === 'jsFunction' &&
+          (returnSource.data as JsFunctionNodeData).fnKind === 'iife'
+            ? onlyRenderEdge
+            : undefined;
+        if (returnEdge) {
+          rootReturnExpr = resolveStateExpr(returnEdge.source);
+        }
+        const renderedRoots = returnEdge
+          ? []
+          : renderEdges
+              .map((edge) => renderJsx(edge.source, new Set()))
+              .filter(Boolean);
         if (renderedRoots.length === 1) {
           rootJsx = renderedRoots[0];
         } else if (renderedRoots.length > 1) {
           rootJsx = `<>\n${indentLines(renderedRoots.join('\n'), 2)}\n</>`;
         }
-        if (renderedRoots.length === 0 && !componentHasReturn) {
+        if (
+          renderedRoots.length === 0 &&
+          !componentHasReturn &&
+          !rootReturnExpr
+        ) {
           bodyLines.push('');
           bodyLines.push('return null;');
           lines.push(indentLines(bodyLines.join('\n'), 2));
@@ -1467,7 +1487,7 @@ export function generateCodeFromGraph(
         if (jsxIn) rootJsx = renderJsx(jsxIn.source, new Set());
       }
     }
-    if (!rootJsx) {
+    if (!rootJsx && !rootReturnExpr) {
       // Fallback: find any jsxElement / condition(jsx) not feeding into another jsx node
       const topLevelJsx = nodes.filter(
         (n) =>
@@ -1490,14 +1510,19 @@ export function generateCodeFromGraph(
       }
     }
     if (!componentHasReturn) {
-      if (rootJsx.startsWith('{') && rootJsx.endsWith('}')) {
-        rootJsx = `<>\n${indentLines(rootJsx, 2)}\n</>`;
-      }
+      if (rootReturnExpr) {
+        bodyLines.push('');
+        bodyLines.push(`return ${rootReturnExpr};`);
+      } else {
+        if (rootJsx.startsWith('{') && rootJsx.endsWith('}')) {
+          rootJsx = `<>\n${indentLines(rootJsx, 2)}\n</>`;
+        }
 
-      bodyLines.push('');
-      bodyLines.push('return (');
-      bodyLines.push(indentLines(rootJsx, 2));
-      bodyLines.push(');');
+        bodyLines.push('');
+        bodyLines.push('return (');
+        bodyLines.push(indentLines(rootJsx, 2));
+        bodyLines.push(');');
+      }
     }
 
     lines.push(indentLines(bodyLines.join('\n'), 2));

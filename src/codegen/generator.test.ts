@@ -513,6 +513,41 @@ describe('generateCodeFromGraph', () => {
     ).toBeGreaterThan(0);
   });
 
+  test('returns an IIFE result connected to the component RENDER entry', () => {
+    const app = makeNode('app', 'component');
+    const renderEntry = makeNode('render-entry', 'componentRender');
+    const iife = makeNode('calculate', 'jsFunction');
+    iife.data = {
+      ...(iife.data as JsFunctionNodeData),
+      fnKind: 'iife',
+      fnName: 'calculate',
+      assignResultTo: 'calculateResult',
+      bodyCode: 'return 42;',
+    };
+
+    const result = generateCodeFromGraph(
+      [app, renderEntry, iife],
+      [
+        {
+          id: 'iife-return-to-render',
+          source: iife.id,
+          sourceHandle: 'result-out',
+          target: renderEntry.id,
+          targetHandle: 'jsx-in',
+        },
+      ],
+      { language: 'typescript', modularStore: false },
+    );
+    const generated = result.files.find((file) => file.filename === 'App.tsx')!.content;
+
+    expect(generated).toContain('const calculateResult = (() => {');
+    expect(generated).toContain('return calculateResult;');
+    expect(generated).not.toContain('return null;');
+    expect(
+      transform(generated, { transforms: ['typescript', 'jsx', 'imports'] }).code.length,
+    ).toBeGreaterThan(0);
+  });
+
   test('runs multiple JavaScript statements and continues through the Flow output', () => {
     const handler = makeNode('handler', 'eventHandler');
     const firstCode = makeNode('first-code', 'jsCode');
