@@ -133,7 +133,10 @@ export const UseStateNode: React.FC<NodeProps> = ({ data, selected }) => {
       badge="HOOK"
       accentColor="#38bdf8"
       icon={<Braces className="h-3.5 w-3.5" />}
-      inputs={[{ id: 'set-in', label: 'trigger set', kind: 'flow' }]}
+      inputs={[
+        { id: 'value-in', label: 'value', kind: 'state' },
+        { id: 'set-in', label: 'trigger set', kind: 'flow' },
+      ]}
       outputs={[{ id: 'value-out', label: d.varName || 'value', kind: 'state' }]}
     >
       <div className="space-y-0.5 font-mono text-[10px]">
@@ -399,8 +402,15 @@ export const JsVarNode: React.FC<NodeProps> = ({ data, selected }) => {
   );
 };
 
-export const JsFunctionNode: React.FC<NodeProps> = ({ data, selected }) => {
+export const JsFunctionNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   const d = data as JsFunctionNodeData;
+  const updateInternals = useUpdateNodeInternals();
+  const hasThenableReturn =
+    d.fnKind === 'async' || /\b(?:Promise|PromiseLike|Thenable)\b/.test(d.returnType);
+  useEffect(() => {
+    updateInternals(id);
+  }, [d.fnKind, d.returnType, id, updateInternals]);
+
   const badgeMap: Record<JsFunctionNodeData['fnKind'], string> = {
     arrow: 'ARROW =>',
     function: 'FN',
@@ -427,11 +437,9 @@ export const JsFunctionNode: React.FC<NodeProps> = ({ data, selected }) => {
         { id: 'trigger-in', label: 'call', kind: 'flow' },
       ]}
       outputs={[
-        {
-          id: 'result-out',
-          label: d.assignResultTo || d.fnName || 'fn/res',
-          kind: 'state',
-        },
+        ...(!hasThenableReturn
+          ? [{ id: 'result-out', label: 'return', kind: 'state' as const }]
+          : []),
         { id: 'flow-out', label: 'then ->', kind: 'flow' },
       ]}
     >
@@ -539,6 +547,8 @@ export const STUDIO_NODE_TYPES = {
   customHook: CustomHookNode,
   jsVar: JsVarNode,
   jsFunction: JsFunctionNode,
+  jsAsyncFunction: JsFunctionNode,
+  jsGenerator: JsFunctionNode,
   jsPromise: JsPromiseNode,
   eventHandler: EventHandlerNode,
   condition: ConditionNode,

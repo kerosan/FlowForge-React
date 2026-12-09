@@ -678,29 +678,47 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
         })()}
 
         {/* JAVASCRIPT FUNCTION */}
-        {node.type === 'jsFunction' && (() => {
+        {(node.type === 'jsFunction' ||
+          node.type === 'jsAsyncFunction' ||
+          node.type === 'jsGenerator') && (() => {
           const d = node.data as JsFunctionNodeData;
+          const isGenerator = node.type === 'jsGenerator';
+          const isIife = node.type === 'jsFunction' && d.fnKind === 'iife';
           return (
             <>
-              <div>
-                <label className={labelCls}>Function Kind</label>
-                <select
-                  className={inputCls}
-                  value={d.fnKind}
-                  onChange={(e) => {
-                    const fnKind = e.target.value as JsFunctionNodeData['fnKind'];
-                    update({ fnKind, ...(fnKind === 'iife' ? { params: '' } : {}) });
-                  }}
-                >
-                  <option value="arrow">Arrow function</option>
-                  <option value="function">Function</option>
-                  <option value="iife">IIFE (run immediately)</option>
-                  <option value="async">Async function</option>
-                  <option value="generator">Generator function*</option>
-                  <option value="asyncGenerator">Async generator function*</option>
-                </select>
-              </div>
-              {d.fnKind !== 'iife' && (
+              {node.type === 'jsFunction' && (
+                <div>
+                  <label className={labelCls}>Function Form</label>
+                  <select
+                    className={inputCls}
+                    value={d.fnKind}
+                    onChange={(e) => {
+                      const fnKind = e.target.value as JsFunctionNodeData['fnKind'];
+                      update({ fnKind, ...(fnKind === 'iife' ? { params: '' } : {}) });
+                    }}
+                  >
+                    <option value="arrow">Arrow function</option>
+                    <option value="function">Function declaration</option>
+                    <option value="iife">IIFE (run immediately)</option>
+                  </select>
+                </div>
+              )}
+              {isGenerator && (
+                <div>
+                  <label className={labelCls}>Generator Form</label>
+                  <select
+                    className={inputCls}
+                    value={d.fnKind}
+                    onChange={(e) =>
+                      update({ fnKind: e.target.value as JsFunctionNodeData['fnKind'] })
+                    }
+                  >
+                    <option value="generator">Synchronous function*</option>
+                    <option value="asyncGenerator">Async function*</option>
+                  </select>
+                </div>
+              )}
+              {!isIife && (
                 <div>
                   <label className={labelCls}>Function Name</label>
                   <input
@@ -710,7 +728,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                   />
                 </div>
               )}
-              {d.fnKind === 'iife' && (
+              {isIife && (
                 <div>
                   <label className={labelCls}>Store Result In (optional)</label>
                   <input
@@ -721,7 +739,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                   />
                 </div>
               )}
-              {d.fnKind !== 'iife' && (
+              {!isIife && (
                 <div>
                   <label className={labelCls}>Parameters</label>
                   <input
@@ -743,16 +761,21 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
               </div>
               <div>
                 <label className={labelCls}>
-                  {d.fnKind.includes('generator') || d.fnKind === 'generator' ? 'Function Body (use yield)' : 'Function Body'}
+                  {isGenerator ? 'Function Body (use yield)' : 'Function Body'}
                 </label>
                 <textarea
                   rows={7}
                   className={`${inputCls} font-mono`}
                   value={d.bodyCode}
                   onChange={(e) => update({ bodyCode: e.target.value })}
-                  placeholder={d.fnKind.includes('generator') || d.fnKind === 'generator' ? 'yield value;\nreturn;' : 'return value;'}
+                  placeholder={isGenerator ? 'yield value;\nreturn;' : 'return value;'}
                 />
               </div>
+              {node.type === 'jsAsyncFunction' && (
+                <p className="text-[10px] text-cyan-300">
+                  Async functions return a Promise, so they expose a flow output instead of a return-value pin.
+                </p>
+              )}
             </>
           );
         })()}

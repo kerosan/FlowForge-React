@@ -12,6 +12,8 @@ export type StudioNodeType =
   | 'customHook'
   | 'jsVar'
   | 'jsFunction'
+  | 'jsAsyncFunction'
+  | 'jsGenerator'
   | 'jsPromise'
   | 'eventHandler'
   | 'condition'

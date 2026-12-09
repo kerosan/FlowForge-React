@@ -2,7 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { transform } from 'sucrase';
 import { createDefaultNodeData } from '../constants/nodeRegistry';
 import { STUDIO_TEMPLATES } from '../constants/templates';
-import type { JsFunctionNodeData, StudioNode, StudioNodeType } from '../types/flow';
+import type {
+  EventHandlerNodeData,
+  JsFunctionNodeData,
+  StudioEdge,
+  StudioNode,
+  StudioNodeType,
+  UseStateNodeData,
+} from '../types/flow';
 import { generateCodeFromGraph } from './generator';
 
 function makeNode(id: string, type: StudioNodeType): StudioNode {
@@ -88,7 +95,8 @@ describe('generateCodeFromGraph', () => {
       makeNode('app', 'component'),
       makeNode('custom-hook', 'customHook'),
       makeNode('js-var', 'jsVar'),
-      makeNode('js-function', 'jsFunction'),
+      makeNode('js-function', 'jsGenerator'),
+      makeNode('async-function', 'jsAsyncFunction'),
       iifeNode,
       makeNode('js-promise', 'jsPromise'),
       makeNode('switch', 'switchBlock'),
@@ -104,6 +112,7 @@ describe('generateCodeFromGraph', () => {
     expect(appFile!.content).toContain('function* idGenerator');
     expect(appFile!.content).toContain('yield id++');
     expect(appFile!.content).toContain('const runResult = async () =>');
+    expect(appFile!.content).toContain('const loadData = async (): Promise<unknown> =>');
     expect(appFile!.content).toContain('const immediateValue = (() => {');
     expect(appFile!.content).toContain('})();');
     expect(appFile!.content).toContain('function useToggle(initialValue = false)');
@@ -113,5 +122,57 @@ describe('generateCodeFromGraph', () => {
       transforms: ['typescript', 'jsx', 'imports'],
     });
     expect(compiled.code.length).toBeGreaterThan(0);
+  });
+
+  test('passes a synchronous function return to useState', () => {
+    const handler = makeNode('handler', 'eventHandler');
+    const fn = makeNode('fn', 'jsFunction');
+    const state = makeNode('state', 'useState');
+    handler.data = {
+      ...(handler.data as EventHandlerNodeData),
+      handlerName: 'handleClick',
+    };
+    fn.data = {
+      ...(fn.data as JsFunctionNodeData),
+      fnKind: 'arrow',
+      fnName: 'calculate',
+      bodyCode: 'return 42;',
+    };
+    state.data = {
+      ...(state.data as UseStateNodeData),
+      varName: 'value',
+      setterName: 'setValue',
+    };
+
+    const edges: StudioEdge[] = [
+      {
+        id: 'call-function',
+        source: handler.id,
+        sourceHandle: 'flow-out',
+        target: fn.id,
+        targetHandle: 'trigger-in',
+      },
+      {
+        id: 'return-to-state',
+        source: fn.id,
+        sourceHandle: 'result-out',
+        target: state.id,
+        targetHandle: 'value-in',
+      },
+    ];
+    const result = generateCodeFromGraph(
+      [makeNode('app', 'component'), handler, fn, state],
+      edges,
+      { language: 'typescript', modularStore: false },
+    );
+    const appFile = result.files.find((f) => f.filename === 'App.tsx');
+
+    expect(appFile).toBeDefined();
+    expect(appFile!.content).toContain('const calculateResult = calculate();');
+    expect(appFile!.content).toContain('setValue(calculateResult);');
+    expect(appFile!.content).not.toContain('setValue(e.target.value)');
+    expect(
+      transform(appFile!.content, { transforms: ['typescript', 'jsx', 'imports'] }).code.length,
+    ).toBeGreaterThan(0);
   });
 });

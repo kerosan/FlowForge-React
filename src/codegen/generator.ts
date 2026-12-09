@@ -187,13 +187,24 @@ export function generateCodeFromGraph(
     edges.filter(
       (e) => e.source === nodeId && (handle === undefined || e.sourceHandle === handle),
     );
+  const functionResultVar = (data: JsFunctionNodeData): string => {
+    const fnName = sanitizeIdent(data.fnName || 'fn', 'fn');
+    return sanitizeIdent(data.assignResultTo || `${fnName}Result`, 'fnResult');
+  };
+  const hasThenableReturn = (data: JsFunctionNodeData): boolean =>
+    data.fnKind === 'async' || /\b(?:Promise|PromiseLike|Thenable)\b/.test(data.returnType);
 
   const storeNodes = nodes.filter((n) => n.type === 'store');
   const useStateNodes = nodes.filter((n) => n.type === 'useState');
   const hookNodes = nodes.filter((n) => n.type === 'hook');
   const customHookNodes = nodes.filter((n) => n.type === 'customHook');
   const jsVarNodes = nodes.filter((n) => n.type === 'jsVar');
-  const jsFunctionNodes = nodes.filter((n) => n.type === 'jsFunction');
+  const jsFunctionNodes = nodes.filter(
+    (n) =>
+      n.type === 'jsFunction' ||
+      n.type === 'jsAsyncFunction' ||
+      n.type === 'jsGenerator',
+  );
   const jsPromiseNodes = nodes.filter((n) => n.type === 'jsPromise');
   const useEffectNodes = nodes.filter((n) => n.type === 'useEffect');
   const eventHandlerNodes = nodes.filter((n) => n.type === 'eventHandler');
@@ -249,9 +260,12 @@ export function generateCodeFromGraph(
     if (src.type === 'jsVar') {
       return sanitizeIdent((src.data as JsVarNodeData).varName, 'val');
     }
-    if (src.type === 'jsFunction') {
-      const fd = src.data as JsFunctionNodeData;
-      return sanitizeIdent(fd.assignResultTo || fd.fnName, 'fnResult');
+    if (
+      src.type === 'jsFunction' ||
+      src.type === 'jsAsyncFunction' ||
+      src.type === 'jsGenerator'
+    ) {
+      return functionResultVar(src.data as JsFunctionNodeData);
     }
     if (src.type === 'jsPromise') {
       return sanitizeIdent((src.data as JsPromiseNodeData).varName, 'result');
@@ -364,7 +378,14 @@ export function generateCodeFromGraph(
       } else if (target.type === 'useState') {
         const sd = target.data as UseStateNodeData;
         const setter = sanitizeIdent(sd.setterName || `set${toPascalCase(sd.varName)}`, 'setState');
-        const expr = sd.setterExpression.trim() || 'prev => prev';
+        const valueIn = incoming(target.id, 'value-in')[0];
+        const legacyReturnIn = incoming(target.id, 'set-in').find(
+          (e) => e.sourceHandle === 'result-out',
+        );
+        const valueEdge = valueIn || legacyReturnIn;
+        const expr = valueEdge
+          ? resolveStateExpr(valueEdge.source)
+          : sd.setterExpression.trim() || 'prev => prev';
         statements.push(`${setter}(${expr});`);
       } else if (target.type === 'condition') {
         const expr = buildConditionExpr(target);
@@ -407,17 +428,26 @@ export function generateCodeFromGraph(
           statements.push('  }');
         }
         statements.push('}');
-      } else if (target.type === 'jsFunction') {
+      } else if (
+        target.type === 'jsFunction' ||
+        target.type === 'jsAsyncFunction' ||
+        target.type === 'jsGenerator'
+      ) {
         const fd = target.data as JsFunctionNodeData;
         const argIn = incoming(target.id, 'arg-in')[0];
         const argExpr = argIn ? resolveStateExpr(argIn.source) : '';
+        const resultEdges = outgoing(target.id, 'result-out');
+        const capturesReturn = !hasThenableReturn(fd) && resultEdges.length > 0;
+        const resultVar = functionResultVar(fd);
         if (fd.fnKind !== 'iife') {
           const fnName = sanitizeIdent(fd.fnName || 'fn', 'fn');
           if (fd.fnKind === 'async') {
             flowCtx.usesAwait = true;
             statements.push(`await ${fnName}(${argExpr});`);
           } else if (fd.fnKind === 'generator' || fd.fnKind === 'asyncGenerator') {
-            const genVar = sanitizeIdent(`${fnName}Iter`, 'genIter');
+            const genVar = capturesReturn
+              ? resultVar
+              : sanitizeIdent(`${fnName}Iter`, 'genIter');
             statements.push(`const ${genVar} = ${fnName}(${argExpr});`);
             if (fd.fnKind === 'asyncGenerator') {
               flowCtx.usesAwait = true;
@@ -425,8 +455,38 @@ export function generateCodeFromGraph(
             } else {
               statements.push(`${genVar}.next();`);
             }
+          } else if (capturesReturn) {
+            statements.push(`const ${resultVar} = ${fnName}(${argExpr});`);
           } else {
             statements.push(`${fnName}(${argExpr});`);
+          }
+
+          if (capturesReturn) {
+            const handledStateNodes = new Set<string>();
+            for (const resultEdge of resultEdges) {
+              const resultTarget = nodeMap.get(resultEdge.target);
+              if (
+                resultTarget?.type !== 'useState' ||
+                (resultEdge.targetHandle !== 'value-in' &&
+                  resultEdge.targetHandle !== 'set-in') ||
+                handledStateNodes.has(resultTarget.id)
+              ) {
+                continue;
+              }
+              const hasFlowTrigger = outgoing(target.id, 'flow-out').some(
+                (flowEdge) =>
+                  flowEdge.target === resultTarget.id && flowEdge.targetHandle === 'set-in',
+              );
+              if (hasFlowTrigger) continue;
+
+              const stateData = resultTarget.data as UseStateNodeData;
+              const setter = sanitizeIdent(
+                stateData.setterName || `set${toPascalCase(stateData.varName)}`,
+                'setState',
+              );
+              statements.push(`${setter}(${resultVar});`);
+              handledStateNodes.add(resultTarget.id);
+            }
           }
         }
         statements.push(...emitFlowFromPort(target.id, 'flow-out', nextVisited, flowCtx));
@@ -851,9 +911,9 @@ export function generateCodeFromGraph(
     const retAnn = isTs && fd.returnType.trim() ? `: ${fd.returnType.trim()}` : '';
 
     if (fd.fnKind === 'iife') {
-      const assign = fd.assignResultTo.trim()
-        ? `const ${sanitizeIdent(fd.assignResultTo, 'res')} = `
-        : '';
+      const needsResult = outgoing(fNode.id, 'result-out').length > 0;
+      const resultName = functionResultVar(fd);
+      const assign = fd.assignResultTo.trim() || needsResult ? `const ${resultName} = ` : '';
       return `${assign}(() => {\n${body}\n})();`;
     }
     if (fd.fnKind === 'arrow') {

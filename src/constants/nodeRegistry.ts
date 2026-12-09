@@ -88,7 +88,7 @@ export const PALETTE_ITEMS: PaletteItemMeta[] = [
     accent: 'cyan',
     badge: 'CUSTOM',
   },
-  // JavaScript Primitives & Async
+  // JavaScript values and functions
   {
     type: 'jsVar',
     category: 'js',
@@ -100,10 +100,26 @@ export const PALETTE_ITEMS: PaletteItemMeta[] = [
   {
     type: 'jsFunction',
     category: 'js',
-    title: 'Function / IIFE / Generator*',
-    subtitle: 'fn, arrow, IIFE, function* + yield',
+    title: 'Sync Function / IIFE',
+    subtitle: 'Function, arrow function or IIFE with a return value',
     accent: 'lime',
-    badge: 'FN*',
+    badge: 'FN',
+  },
+  {
+    type: 'jsAsyncFunction',
+    category: 'js',
+    title: 'Async Function',
+    subtitle: 'async/await; continues through the then flow',
+    accent: 'cyan',
+    badge: 'ASYNC',
+  },
+  {
+    type: 'jsGenerator',
+    category: 'js',
+    title: 'Generator / yield',
+    subtitle: 'function* or async function*',
+    accent: 'teal',
+    badge: 'GEN*',
   },
   {
     type: 'jsPromise',
@@ -281,12 +297,32 @@ export function createDefaultNodeData(type: StudioNodeType): StudioNodeData {
       };
     case 'jsFunction':
       return {
-        label: 'idGenerator*',
+        label: 'calculate',
+        fnKind: 'arrow',
+        fnName: 'calculate',
+        params: '',
+        bodyCode: 'return 42;',
+        returnType: '',
+        assignResultTo: '',
+      };
+    case 'jsAsyncFunction':
+      return {
+        label: 'loadData',
+        fnKind: 'async',
+        fnName: 'loadData',
+        params: '',
+        bodyCode: "const response = await fetch('/api/data');\nreturn response.json();",
+        returnType: 'Promise<unknown>',
+        assignResultTo: '',
+      };
+    case 'jsGenerator':
+      return {
+        label: 'idGenerator',
         fnKind: 'generator',
         fnName: 'idGenerator',
         params: 'start = 1',
         bodyCode: 'let id = start;\nwhile (true) {\n  yield id++;\n}',
-        returnType: '',
+        returnType: 'Generator<number>',
         assignResultTo: '',
       };
     case 'jsPromise':

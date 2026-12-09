@@ -33,6 +33,7 @@ flowchart LR
 ## ✨ Features
 
 - **Multi-level Visual Programming** — combine Redux-style `Store / Reducer` + `Action` flows with low-level `useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `JSX`, and `Style` blocks.
+- **JavaScript Functions & Values** — create typed primitive variables, sync functions with return-value pins, async functions with Promise flow, and generators with `yield`.
 - **Chains & Branching (`if / else` and Ternary `? :`)** — connect `Event Handler` nodes through `Condition` blocks to branch imperative reducer/setter logic or render conditional JSX UI (`? :` / `&&`).
 - **Real-Time Code Generation** — instant multi-file output with toggles for **TypeScript / JavaScript** and **Modular (`store.ts` + `styles.module.css`) / Single File**.
 - **Interactive Live Preview** — transpiles your generated React code in the browser via `sucrase` and mounts a live, clickable component inside an isolated error boundary.
@@ -50,8 +51,15 @@ flowchart LR
 | **React Hooks** | `useState` | Local reactive state + setter, triggerable directly from event/condition chains. |
 | | `useEffect` | Side effects with dependency array (auto-merged from connected state wires) and cleanup. |
 | | `useMemo / useCallback / useRef` | Memoized values, callbacks, and mutable refs wired to state dependencies. |
+| | `Custom Hook` | Defines a reusable `useXxx` hook and optionally calls it from the component. |
+| **JavaScript** | `JS Variable / Primitive` | Declares `const`, `let`, or `var` values such as strings, numbers, dates, maps, and sets. |
+| | `Sync Function / IIFE` | Creates a regular or arrow function, or an IIFE; its return pin can feed `useState`. |
+| | `Async Function` | Creates an `async` function that continues through its flow output after awaiting. |
+| | `Generator / yield` | Creates a `function*` or `async function*` with generator iteration. |
+| | `Promise / async-await` | Builds Promise chains, `async/await`, or `Promise.all()` blocks. |
 | **Chains & Branching** | `Event Handler` | `onClick`, `onChange`, `onSubmit`, `onKeyDown` handlers with optional `e.preventDefault()`. |
 | | `Branch (If / Ternary)` | Dual-mode branching: `if / else` for control flow or `? :` / `&&` for JSX rendering. |
+| | `Switch / Case` | Routes flow or JSX through matching `case` values and an optional `default`. |
 | | `List .map()` | Iterates over arrays/state and renders a keyed JSX template per item. |
 | **Component, JSX & Styles** | `React Component` | Component root (`App`, etc.) with typed props and `export default` toggle. |
 | | `JSX Element` | Any HTML tag or component (`div`, `button`, `input`, `h2`, `ul`, `li`, etc.) with attributes and `{expr}` text. |

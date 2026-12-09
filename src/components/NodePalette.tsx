@@ -28,7 +28,7 @@ interface NodePaletteProps {
 const CATEGORY_TITLES: Record<PaletteItemMeta['category'], string> = {
   state: 'Store & Reducers',
   hooks: 'React Hooks & Custom Hooks',
-  js: 'JavaScript (Primitives & Async)',
+  js: 'JavaScript (Values & Functions)',
   logic: 'Chains, Switch & Branching',
   ui: 'Component, JSX & Styles',
 };
@@ -42,6 +42,8 @@ const NODE_ICONS: Record<StudioNodeType, React.ReactNode> = {
   customHook: <Wrench className="h-4 w-4 text-cyan-400" />,
   jsVar: <FileCode2 className="h-4 w-4 text-yellow-400" />,
   jsFunction: <FunctionSquare className="h-4 w-4 text-lime-400" />,
+  jsAsyncFunction: <Clock className="h-4 w-4 text-cyan-400" />,
+  jsGenerator: <Repeat className="h-4 w-4 text-teal-400" />,
   jsPromise: <Clock className="h-4 w-4 text-cyan-400" />,
   eventHandler: <Zap className="h-4 w-4 text-amber-400" />,
   condition: <GitBranch className="h-4 w-4 text-orange-400" />,
