@@ -52,7 +52,7 @@ class PreviewErrorBoundary extends Component<
   }
 }
 
-function compileLiveComponent(
+export function compileLiveComponent(
   codegen: CodegenResult,
 ): { Component: React.ComponentType | null; cssText: string; error: string | null } {
   try {
@@ -87,7 +87,7 @@ function compileLiveComponent(
       const module = { exports: {} as Record<string, unknown> };
       modules.set(path, module);
       if (file.filename.endsWith('.css')) {
-        module.exports = { default: stylesProxy, ...stylesProxy };
+        module.exports = { __esModule: true, default: stylesProxy };
         return module;
       }
 
