@@ -548,6 +548,52 @@ describe('generateCodeFromGraph', () => {
     ).toBeGreaterThan(0);
   });
 
+  test('returns a synchronous function result connected to the component RENDER entry', () => {
+    const app = makeNode('app', 'component');
+    const renderFlow = makeNode('render-flow', 'renderFlow');
+    renderFlow.parentId = app.id;
+    const renderEntry = makeNode('render-entry', 'componentRender');
+    const fn = makeNode('calculate', 'jsFunction');
+    fn.data = {
+      ...(fn.data as JsFunctionNodeData),
+      fnKind: 'function',
+      fnName: 'calculate',
+      assignResultTo: 'calculateResult',
+      returnType: 'number',
+      bodyCode: 'return 42;',
+    };
+
+    const result = generateCodeFromGraph(
+      [app, renderFlow, renderEntry, fn],
+      [
+        {
+          id: 'start-to-function',
+          source: renderFlow.id,
+          sourceHandle: 'flow-out',
+          target: fn.id,
+          targetHandle: 'trigger-in',
+        },
+        {
+          id: 'function-return-to-render',
+          source: fn.id,
+          sourceHandle: 'result-out',
+          target: renderEntry.id,
+          targetHandle: 'jsx-in',
+        },
+      ],
+      { language: 'typescript', modularStore: false },
+    );
+    const generated = result.files.find((file) => file.filename === 'App.tsx')!.content;
+
+    expect(generated).toContain('function calculate(): number {');
+    expect(generated).toContain('const calculateResult = calculate();');
+    expect(generated).toContain('return calculateResult;');
+    expect(generated).not.toContain('return null;');
+    expect(
+      transform(generated, { transforms: ['typescript', 'jsx', 'imports'] }).code.length,
+    ).toBeGreaterThan(0);
+  });
+
   test('runs multiple JavaScript statements and continues through the Flow output', () => {
     const handler = makeNode('handler', 'eventHandler');
     const firstCode = makeNode('first-code', 'jsCode');

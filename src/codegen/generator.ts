@@ -1452,10 +1452,14 @@ export function generateCodeFromGraph(
         const returnSource = onlyRenderEdge
           ? nodeMap.get(onlyRenderEdge.source)
           : undefined;
+        const returnSourceData =
+          returnSource?.type === 'jsFunction'
+            ? (returnSource.data as JsFunctionNodeData)
+            : undefined;
         const returnEdge =
           onlyRenderEdge?.sourceHandle === 'result-out' &&
-          returnSource?.type === 'jsFunction' &&
-          (returnSource.data as JsFunctionNodeData).fnKind === 'iife'
+          returnSourceData !== undefined &&
+          ['iife', 'arrow', 'function'].includes(returnSourceData.fnKind)
             ? onlyRenderEdge
             : undefined;
         if (returnEdge) {
