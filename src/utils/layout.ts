@@ -1,6 +1,22 @@
 import dagre from '@dagrejs/dagre';
-import type { ComponentNodeData, JsVarNodeData, StudioEdge, StudioNode } from '../types/flow';
-import { PORT_COLORS, inferPortKindFromHandle } from '../constants/nodeRegistry';
+import type {
+  ComponentNodeData,
+  EdgeLineStyle,
+  JsCodeNodeData,
+  JsFunctionNodeData,
+  JsPromiseNodeData,
+  JsVarNodeData,
+  QueueKind,
+  StudioEdge,
+  StudioNode,
+} from '../types/flow';
+import {
+  createDefaultNodeData,
+  nextId,
+  PORT_COLORS,
+  QUEUE_COLORS,
+  inferPortKindFromHandle,
+} from '../constants/nodeRegistry';
 
 const DEFAULT_COMPONENT_SCOPE_WIDTH = 1000;
 const DEFAULT_COMPONENT_SCOPE_HEIGHT = 700;
@@ -13,7 +29,79 @@ export function isComponentScopedNode(node: StudioNode): boolean {
   if (node.type === 'jsVar') {
     return (node.data as JsVarNodeData).scope !== 'module';
   }
+  if (node.type === 'jsCode') {
+    return (node.data as JsCodeNodeData).scope !== 'global';
+  }
   return true;
+}
+
+export function removeGlobalCodeEdges(
+  nodes: StudioNode[],
+  edges: StudioEdge[],
+): StudioEdge[] {
+  const globalCodeIds = new Set(
+    nodes
+      .filter(
+        (node) =>
+          node.type === 'jsCode' &&
+          (node.data as JsCodeNodeData).scope === 'global',
+      )
+      .map((node) => node.id),
+  );
+  return edges.filter(
+    (edge) => !globalCodeIds.has(edge.source) && !globalCodeIds.has(edge.target),
+  );
+}
+
+export function ensureRenderFlowNodes(nodes: StudioNode[]): StudioNode[] {
+  const result = [...nodes];
+  const existingIds = new Set(nodes.map((node) => node.id));
+
+  for (const component of nodes.filter((node) => node.type === 'component')) {
+    const hasRenderFlow = nodes.some(
+      (node) => node.type === 'renderFlow' && node.parentId === component.id,
+    );
+    if (hasRenderFlow) continue;
+
+    let id = `${component.id}-render-flow`;
+    while (existingIds.has(id)) id = nextId('render-flow');
+    existingIds.add(id);
+    result.push({
+      id,
+      type: 'renderFlow',
+      position: { x: 24, y: 58 },
+      data: createDefaultNodeData('renderFlow'),
+      parentId: component.id,
+      extent: 'parent',
+      draggable: true,
+      deletable: false,
+    });
+  }
+
+  return result;
+}
+
+export function migrateComponentFlowEdges(
+  nodes: StudioNode[],
+  edges: StudioEdge[],
+): StudioEdge[] {
+  const nodeMap = new Map(nodes.map((node) => [node.id, node]));
+  const renderFlowByComponent = new Map(
+    nodes
+      .filter((node) => node.type === 'renderFlow' && node.parentId)
+      .map((node) => [node.parentId!, node]),
+  );
+
+  return edges.flatMap((edge) => {
+    const source = nodeMap.get(edge.source);
+    if (source?.type !== 'component') return [edge];
+    if (edge.sourceHandle === 'props-out') return [];
+    if (edge.sourceHandle === 'flow-out') {
+      const renderFlow = renderFlowByComponent.get(source.id);
+      return renderFlow ? [{ ...edge, source: renderFlow.id }] : [];
+    }
+    return [edge];
+  });
 }
 
 export function groupComponentScopeNodes(nodes: StudioNode[]): StudioNode[] {
@@ -207,6 +295,7 @@ export function applyDagreLayout(
 
   return nodes.map((node) => {
     if (node.parentId) return node;
+    if (node.type === 'componentRender') return node;
     const pos = g.node(node.id);
     if (!pos) return node;
     const data =
@@ -223,11 +312,43 @@ export function applyDagreLayout(
   });
 }
 
-export function decorateEdge(edge: StudioEdge): StudioEdge {
+export function inferQueueKind(edge: StudioEdge, nodes: StudioNode[]): QueueKind {
   const portKind =
     edge.data?.portKind ||
     inferPortKindFromHandle(edge.sourceHandle || edge.targetHandle);
-  const color = PORT_COLORS[portKind];
+  if (portKind !== 'flow') return 'main';
+
+  const source = nodes.find((node) => node.id === edge.source);
+  if (source?.type === 'eventHandler') return 'event';
+  if (source?.type === 'jsPromise') {
+    const { asyncExpr } = source.data as JsPromiseNodeData;
+    return /\b(?:setTimeout|setInterval|requestAnimationFrame)\s*\(/.test(asyncExpr)
+      ? 'macrotask'
+      : 'microtask';
+  }
+  if (source?.type === 'jsAsyncFunction') return 'microtask';
+  if (source?.type === 'jsGenerator') {
+    const { fnKind } = source.data as JsFunctionNodeData;
+    if (fnKind === 'asyncGenerator') return 'microtask';
+  }
+  return 'main';
+}
+
+export function decorateEdge(
+  edge: StudioEdge,
+  nodes: StudioNode[] = [],
+  lineStyle: EdgeLineStyle = 'bezier',
+): StudioEdge {
+  const portKind =
+    edge.data?.portKind ||
+    inferPortKindFromHandle(edge.sourceHandle || edge.targetHandle);
+  const queueKind =
+    portKind === 'flow'
+      ? edge.data?.queueKindMode === 'manual'
+        ? edge.data.queueKind ?? 'main'
+        : inferQueueKind(edge, nodes)
+      : undefined;
+  const color = queueKind ? QUEUE_COLORS[queueKind] : PORT_COLORS[portKind];
 
   let label = edge.data?.label ?? (typeof edge.label === 'string' ? edge.label : undefined);
   if (!label) {
@@ -242,7 +363,7 @@ export function decorateEdge(edge: StudioEdge): StudioEdge {
 
   return {
     ...edge,
-    type: 'smoothstep',
+    type: lineStyle === 'bezier' ? 'default' : lineStyle,
     animated: portKind === 'flow',
     label,
     labelStyle: label
@@ -268,6 +389,8 @@ export function decorateEdge(edge: StudioEdge): StudioEdge {
       ...edge.data,
       portKind,
       label,
+      queueKind,
+      queueKindMode: portKind === 'flow' ? edge.data?.queueKindMode ?? 'auto' : undefined,
     },
   };
 }

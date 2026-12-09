@@ -186,14 +186,58 @@ const counterNodesRaw: StudioNode[] = [
     },
   },
   {
-    id: 'jsx-title',
-    type: 'jsxElement',
-    position: { x: 1260, y: 260 },
+    id: 'markup-counter',
+    type: 'markup',
+    position: { x: 1580, y: 430 },
     data: {
-      label: 'h2 (Counter)',
-      tag: 'h2',
-      textContent: 'Count: {state.count} (x2: {doubleCount})',
-      props: [{ id: 'p1', key: 'style', value: '{ margin: 0, fontSize: 22 }', isExpression: true }],
+      label: 'Counter Card',
+      root: {
+        id: 'counter-card-root',
+        tag: 'div',
+        textContent: '',
+        textIsExpression: false,
+        props: [],
+        children: [
+          {
+            id: 'counter-title',
+            tag: 'h2',
+            textContent: "'Count: ' + state.count + ' (x2: ' + doubleCount + ')'",
+            textIsExpression: true,
+            props: [
+              {
+                id: 'counter-title-style',
+                key: 'style',
+                value: '{ margin: 0, fontSize: 22 }',
+                isExpression: true,
+              },
+            ],
+            children: [],
+          },
+          {
+            id: 'counter-badge-slot',
+            tag: 'span',
+            textContent: '',
+            textIsExpression: false,
+            props: [],
+            children: [],
+          },
+          {
+            id: 'counter-actions-row',
+            tag: 'div',
+            textContent: '',
+            textIsExpression: false,
+            props: [
+              {
+                id: 'counter-actions-style',
+                key: 'style',
+                value: "{ display: 'flex', gap: 10 }",
+                isExpression: true,
+              },
+            ],
+            children: [],
+          },
+        ],
+      },
     },
   },
   {
@@ -272,35 +316,6 @@ const counterNodesRaw: StudioNode[] = [
     },
   },
   {
-    id: 'jsx-row',
-    type: 'jsxElement',
-    position: { x: 1260, y: 820 },
-    data: {
-      label: 'div (Actions Row)',
-      tag: 'div',
-      textContent: '',
-      props: [
-        {
-          id: 'p1',
-          key: 'style',
-          value: "{ display: 'flex', gap: 10 }",
-          isExpression: true,
-        },
-      ],
-    },
-  },
-  {
-    id: 'jsx-card',
-    type: 'jsxElement',
-    position: { x: 1580, y: 430 },
-    data: {
-      label: 'div (Card)',
-      tag: 'div',
-      textContent: '',
-      props: [],
-    },
-  },
-  {
     id: 'comp-app',
     type: 'component',
     position: { x: 1880, y: 430 },
@@ -329,13 +344,11 @@ const counterEdgesRaw: StudioEdge[] = [
   makeEdge('e13', 'ev-dec', 'bind-out', 'jsx-btn-dec', 'event-in'),
   makeEdge('e14', 'style-btn', 'style-out', 'jsx-btn-inc', 'style-in'),
   makeEdge('e15', 'style-btn', 'style-out', 'jsx-btn-dec', 'style-in'),
-  makeEdge('e16', 'jsx-btn-inc', 'jsx-out', 'jsx-row', 'children-in'),
-  makeEdge('e17', 'jsx-btn-dec', 'jsx-out', 'jsx-row', 'children-in'),
-  makeEdge('e18', 'style-card', 'style-out', 'jsx-card', 'style-in'),
-  makeEdge('e19', 'jsx-title', 'jsx-out', 'jsx-card', 'children-in'),
-  makeEdge('e20', 'cond-badge', 'jsx-out', 'jsx-card', 'children-in'),
-  makeEdge('e21', 'jsx-row', 'jsx-out', 'jsx-card', 'children-in'),
-  makeEdge('e22', 'jsx-card', 'jsx-out', 'comp-app', 'jsx-in'),
+  makeEdge('e16', 'jsx-btn-inc', 'jsx-out', 'markup-counter', 'children-in-counter-actions-row'),
+  makeEdge('e17', 'jsx-btn-dec', 'jsx-out', 'markup-counter', 'children-in-counter-actions-row'),
+  makeEdge('e18', 'style-card', 'style-out', 'markup-counter', 'style-in'),
+  makeEdge('e20', 'cond-badge', 'jsx-out', 'markup-counter', 'children-in-counter-badge-slot'),
+  makeEdge('e22', 'markup-counter', 'jsx-out', 'comp-app', 'jsx-in'),
 ];
 
 // --- Template 2: Todo List (Hooks + Map + Effect + Branching) ---
@@ -799,21 +812,21 @@ export const STUDIO_TEMPLATES: StudioTemplate[] = [
     name: 'Store + Branching Counter',
     description: 'Store/Reducer, Actions, if/else flow branch, ternary JSX branch, useMemo & Styles',
     nodes: applyDagreLayout(counterNodesRaw, counterEdgesRaw, 'LR'),
-    edges: counterEdgesRaw,
+    edges: counterEdgesRaw.map((edge) => decorateEdge(edge, counterNodesRaw)),
   },
   {
     id: 'todo-hooks',
     name: 'Todo List (Hooks + Map)',
     description: 'useState, useEffect, List .map(), input events & conditional rendering',
     nodes: applyDagreLayout(todoNodesClean, todoEdgesRaw, 'LR'),
-    edges: todoEdgesRaw,
+    edges: todoEdgesRaw.map((edge) => decorateEdge(edge, todoNodesClean)),
   },
   {
     id: 'auth-branch',
     name: 'Auth Toggle (Branching)',
     description: 'useState boolean toggle with conditional Dashboard / Guest UI branches',
     nodes: applyDagreLayout(authNodesRaw, authEdgesRaw, 'LR'),
-    edges: authEdgesRaw,
+    edges: authEdgesRaw.map((edge) => decorateEdge(edge, authNodesRaw)),
   },
   {
     id: 'blank',

@@ -18,8 +18,14 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
-import { PALETTE_ITEMS, PORT_COLORS, PORT_LABELS } from '../constants/nodeRegistry';
-import type { PaletteItemMeta, PortKind, StudioNodeType } from '../types/flow';
+import {
+  PALETTE_ITEMS,
+  PORT_COLORS,
+  PORT_LABELS,
+  QUEUE_COLORS,
+  QUEUE_LABELS,
+} from '../constants/nodeRegistry';
+import type { PaletteItemMeta, PortKind, QueueKind, StudioNodeType } from '../types/flow';
 
 interface NodePaletteProps {
   onAddNode: (type: StudioNodeType) => void;
@@ -45,12 +51,17 @@ const NODE_ICONS: Record<StudioNodeType, React.ReactNode> = {
   jsAsyncFunction: <Clock className="h-4 w-4 text-cyan-400" />,
   jsGenerator: <Repeat className="h-4 w-4 text-teal-400" />,
   jsPromise: <Clock className="h-4 w-4 text-cyan-400" />,
+  jsCode: <Code2 className="h-4 w-4 text-blue-400" />,
+  renderFlow: <Zap className="h-4 w-4 text-amber-400" />,
   eventHandler: <Zap className="h-4 w-4 text-amber-400" />,
   condition: <GitBranch className="h-4 w-4 text-orange-400" />,
   switchBlock: <GitFork className="h-4 w-4 text-orange-400" />,
   listMap: <Repeat className="h-4 w-4 text-teal-400" />,
   component: <Box className="h-4 w-4 text-emerald-400" />,
+  componentInstance: <Box className="h-4 w-4 text-emerald-400" />,
   jsxElement: <Code2 className="h-4 w-4 text-emerald-400" />,
+  markup: <Code2 className="h-4 w-4 text-emerald-400" />,
+  componentRender: <Code2 className="h-4 w-4 text-emerald-400" />,
   style: <Palette className="h-4 w-4 text-rose-400" />,
 };
 
@@ -145,6 +156,20 @@ export const NodePalette: React.FC<NodePaletteProps> = ({ onAddNode }) => {
                 style={{ backgroundColor: PORT_COLORS[kind] }}
               />
               <span>{PORT_LABELS[kind]}</span>
+            </div>
+          ))}
+        </div>
+        <div className="mb-1.5 mt-3 text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+          Flow Queue Colors
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {(Object.keys(QUEUE_COLORS) as QueueKind[]).map((kind) => (
+            <div key={kind} className="flex items-center gap-1.5 text-[10px] text-slate-300">
+              <span
+                className="h-0.5 w-3 rounded-full"
+                style={{ backgroundColor: QUEUE_COLORS[kind] }}
+              />
+              <span>{QUEUE_LABELS[kind]}</span>
             </div>
           ))}
         </div>

@@ -1,7 +1,23 @@
 import { describe, expect, test } from 'bun:test';
-import { createDefaultNodeData } from '../constants/nodeRegistry';
-import type { JsVarNodeData, StudioNode, StudioNodeType } from '../types/flow';
-import { applyDagreLayout, groupComponentScopeNodes } from './layout';
+import { PORT_COLORS, QUEUE_COLORS, createDefaultNodeData } from '../constants/nodeRegistry';
+import type {
+  EdgeLineStyle,
+  JsCodeNodeData,
+  JsPromiseNodeData,
+  JsVarNodeData,
+  StudioEdge,
+  StudioNode,
+  StudioNodeType,
+} from '../types/flow';
+import {
+  applyDagreLayout,
+  decorateEdge,
+  ensureRenderFlowNodes,
+  groupComponentScopeNodes,
+  inferQueueKind,
+  migrateComponentFlowEdges,
+  removeGlobalCodeEdges,
+} from './layout';
 
 function makeNode(
   id: string,
@@ -80,5 +96,137 @@ describe('component scope layout', () => {
     const laidOut = applyDagreLayout(grouped, []);
 
     expect(laidOut.find((node) => node.id === 'state')!.position).toEqual(childPosition);
+  });
+
+  test('preserves the movable RENDER entry position during auto-layout', () => {
+    const render = makeNode('render', 'componentRender', 940, 48);
+    render.draggable = true;
+    const markup = makeNode('markup', 'markup', 380, 180);
+    const laidOut = applyDagreLayout(
+      [render, markup],
+      [
+        {
+          id: 'markup-to-render',
+          source: markup.id,
+          sourceHandle: 'jsx-out',
+          target: render.id,
+          targetHandle: 'jsx-in',
+        },
+      ],
+    );
+
+    expect(laidOut.find((node) => node.id === render.id)!.position).toEqual({
+      x: 940,
+      y: 48,
+    });
+    expect(laidOut.find((node) => node.id === render.id)!.draggable).toBe(true);
+  });
+
+  test('keeps global custom code outside App scope and removes incompatible flow edges', () => {
+    const app = makeNode('app', 'component', 0, 0);
+    const code = makeNode('code', 'jsCode', 100, 160);
+    code.data = {
+      ...(code.data as JsCodeNodeData),
+      scope: 'global',
+    };
+    const grouped = groupComponentScopeNodes([app, code]);
+    const edge: StudioEdge = {
+      id: 'edge',
+      source: app.id,
+      sourceHandle: 'flow-out',
+      target: code.id,
+      targetHandle: 'trigger-in',
+    };
+
+    expect(grouped.find((node) => node.id === code.id)?.parentId).toBeUndefined();
+    expect(removeGlobalCodeEdges(grouped, [edge])).toEqual([]);
+  });
+
+  test('adds a draggable internal Render Flow block and migrates legacy App flow wires', () => {
+    const app = makeNode('app', 'component', 0, 0);
+    const code = makeNode('code', 'jsCode', 320, 180);
+    const nodes = ensureRenderFlowNodes(groupComponentScopeNodes([app, code]));
+    const renderFlow = nodes.find(
+      (node) => node.type === 'renderFlow' && node.parentId === app.id,
+    )!;
+    const legacyEdge: StudioEdge = {
+      id: 'legacy-flow',
+      source: app.id,
+      sourceHandle: 'flow-out',
+      target: code.id,
+      targetHandle: 'trigger-in',
+    };
+    const migratedEdges = migrateComponentFlowEdges(nodes, [legacyEdge]);
+
+    expect(renderFlow.position).toEqual({ x: 24, y: 58 });
+    expect(renderFlow.draggable).toBe(true);
+    expect(migratedEdges[0].source).toBe(renderFlow.id);
+  });
+});
+
+describe('edge queue decoration', () => {
+  const flowEdge: StudioEdge = {
+    id: 'edge',
+    source: 'source',
+    sourceHandle: 'flow-out',
+    target: 'target',
+    targetHandle: 'flow-in',
+  };
+
+  test('uses Bezier edges and infers timer continuations as macrotasks', () => {
+    const promise = makeNode('source', 'jsPromise', 0, 0);
+    promise.data = {
+      ...(promise.data as JsPromiseNodeData),
+      asyncExpr: 'new Promise((resolve) => setTimeout(resolve, 1000))',
+    };
+
+    const decorated = decorateEdge(flowEdge, [promise]);
+
+    expect(decorated.type).toBe('default');
+    expect(decorated.data?.queueKind).toBe('macrotask');
+    expect(decorated.style?.stroke).toBe(QUEUE_COLORS.macrotask);
+  });
+
+  test('infers event and async queues, and preserves manual overrides', () => {
+    const handler = makeNode('source', 'eventHandler', 0, 0);
+    const asyncFunction = makeNode('source', 'jsAsyncFunction', 0, 0);
+
+    expect(inferQueueKind(flowEdge, [handler])).toBe('event');
+    expect(inferQueueKind(flowEdge, [asyncFunction])).toBe('microtask');
+
+    const overridden = decorateEdge(
+      {
+        ...flowEdge,
+        data: { queueKind: 'event', queueKindMode: 'manual' },
+      },
+      [asyncFunction],
+    );
+    expect(overridden.data?.queueKind).toBe('event');
+    expect(overridden.style?.stroke).toBe(QUEUE_COLORS.event);
+  });
+
+  test('keeps existing port colors for non-flow connections', () => {
+    const decorated = decorateEdge({
+      ...flowEdge,
+      sourceHandle: 'state-out',
+      targetHandle: 'state-in',
+    });
+
+    expect(decorated.data?.portKind).toBe('state');
+    expect(decorated.style?.stroke).toBe(PORT_COLORS.state);
+  });
+
+  test('supports every built-in connection rendering style', () => {
+    const edgeTypes: Array<[EdgeLineStyle, string]> = [
+      ['straight', 'straight'],
+      ['bezier', 'default'],
+      ['step', 'step'],
+      ['smoothstep', 'smoothstep'],
+      ['simplebezier', 'simplebezier'],
+    ];
+
+    for (const [style, expectedType] of edgeTypes) {
+      expect(decorateEdge(flowEdge, [], style).type).toBe(expectedType);
+    }
   });
 });

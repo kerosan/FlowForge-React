@@ -59,40 +59,8 @@ function compileLiveComponent(
     const mainFile = codegen.files.find(
       (f) => f.filename.endsWith('.tsx') || f.filename.endsWith('.jsx'),
     );
-    const storeFile = codegen.files.find(
-      (f) => f.filename.startsWith('store.'),
-    );
-    const hooksFile = codegen.files.find(
-      (f) => f.filename.startsWith('hooks.'),
-    );
-    const cssFile = codegen.files.find((f) => f.filename.endsWith('.css'));
-
     if (!mainFile) {
       return { Component: null, cssText: '', error: 'No component file generated.' };
-    }
-
-    let storeExports: Record<string, unknown> = {};
-    if (storeFile) {
-      const storeTransformed = transform(storeFile.content, {
-        transforms: ['typescript', 'imports'],
-      }).code;
-      const storeModule = { exports: {} as Record<string, unknown> };
-      const storeFn = new Function('exports', 'module', 'require', storeTransformed);
-      storeFn(storeModule.exports, storeModule, () => ({}));
-      storeExports = storeModule.exports;
-    }
-
-    let hooksExports: Record<string, unknown> = {};
-    if (hooksFile) {
-      const hooksTransformed = transform(hooksFile.content, {
-        transforms: ['typescript', 'imports'],
-      }).code;
-      const hooksModule = { exports: {} as Record<string, unknown> };
-      const hooksFn = new Function('exports', 'module', 'require', hooksTransformed);
-      hooksFn(hooksModule.exports, hooksModule, (m: string) =>
-        m === 'react' ? React : {},
-      );
-      hooksExports = hooksModule.exports;
     }
 
     const stylesProxy = new Proxy(
@@ -104,21 +72,51 @@ function compileLiveComponent(
       },
     );
 
-    const customRequire = (mod: string) => {
-      if (mod === 'react') return React;
-      if (mod === './store') return storeExports;
-      if (mod === './hooks') return hooksExports;
-      if (mod === './styles.module.css') return { default: stylesProxy, ...stylesProxy };
-      return {};
+    const normalizeModulePath = (filename: string) =>
+      filename.replace(/^\.\//, '').replace(/\.(tsx|jsx|ts|js|css)$/, '');
+    const filesByPath = new Map(
+      codegen.files.map((file) => [normalizeModulePath(file.filename), file]),
+    );
+    const modules = new Map<string, { exports: Record<string, unknown> }>();
+
+    const loadModule = (file: (typeof codegen.files)[number]) => {
+      const path = normalizeModulePath(file.filename);
+      const cached = modules.get(path);
+      if (cached) return cached;
+
+      const module = { exports: {} as Record<string, unknown> };
+      modules.set(path, module);
+      if (file.filename.endsWith('.css')) {
+        module.exports = { default: stylesProxy, ...stylesProxy };
+        return module;
+      }
+
+      const transforms: Array<'imports' | 'typescript' | 'jsx'> = [];
+      if (/\.(tsx|ts)$/.test(file.filename)) transforms.push('typescript');
+      if (/\.(tsx|jsx)$/.test(file.filename)) transforms.push('jsx');
+      transforms.push('imports');
+      const transformed = transform(file.content, { transforms }).code;
+      const customRequire = (specifier: string) => {
+        if (specifier === 'react') return React;
+        const dependencyPath = normalizeModulePath(specifier);
+        const dependency = filesByPath.get(dependencyPath);
+        if (!dependency) {
+          throw new Error(
+            `Cannot resolve module "${specifier}" imported from "${file.filename}".`,
+          );
+        }
+        return loadModule(dependency).exports;
+      };
+      const execute = new Function('exports', 'module', 'require', 'React', transformed);
+      execute(module.exports, module, customRequire, React);
+      return module;
     };
 
-    const appTransformed = transform(mainFile.content, {
-      transforms: ['typescript', 'jsx', 'imports'],
-    }).code;
-
-    const appModule = { exports: {} as Record<string, unknown> };
-    const appFn = new Function('exports', 'module', 'require', 'React', appTransformed);
-    appFn(appModule.exports, appModule, customRequire, React);
+    const appModule = loadModule(mainFile);
+    const cssText = codegen.files
+      .filter((file) => file.filename.endsWith('.css'))
+      .map((file) => file.content)
+      .join('\n');
 
     const exported =
       (appModule.exports.default as React.ComponentType | undefined) ||
@@ -129,14 +127,14 @@ function compileLiveComponent(
     if (!exported) {
       return {
         Component: null,
-        cssText: cssFile?.content || '',
+        cssText,
         error: 'No React component exported from generated module.',
       };
     }
 
     return {
       Component: exported,
-      cssText: cssFile?.content || '',
+      cssText,
       error: null,
     };
   } catch (err) {

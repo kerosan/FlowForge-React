@@ -17,13 +17,13 @@
 
 ## Overview
 
-**FlowForge React** lets you visually design React applications by connecting high-level state/component blocks and low-level React primitives on an interactive [`@xyflow/react`](https://reactflow.dev/) canvas. As you wire chains, conditional branches, hooks, styles, and JSX trees, the built-in generator compiles your graph into idiomatic **TypeScript (`.tsx` / `.ts`)** or **JavaScript (`.jsx` / `.js`)** source code and executes it inside a real-time **Live Preview** sandbox.
+**FlowForge React** lets you visually design React applications by connecting high-level state/component blocks and low-level React primitives on interactive [`@xyflow/react`](https://reactflow.dev/) canvases. The root component is the main canvas; reusable child components open in their own tabs. As you wire chains, conditional branches, hooks, styles, and JSX trees, the built-in generator compiles the project into idiomatic **TypeScript (`.tsx` / `.ts`)** or **JavaScript (`.jsx` / `.js`)** files and executes them inside a real-time **Live Preview** sandbox.
 
 ```mermaid
 flowchart LR
   Blocks["Visual Blocks (Store, Hooks, Branch, JSX, Style)"] --> Graph["React Flow Graph (Typed Wires)"]
   Graph --> Generator["AST / Code Generator"]
-  Generator --> Code["App.tsx + store.ts + styles.module.css"]
+  Generator --> Code["App.tsx + Child.tsx + component helper files"]
   Generator --> Sucrase["Sucrase Transpiler"]
   Sucrase --> Preview["Interactive Live Preview"]
 ```
@@ -33,10 +33,12 @@ flowchart LR
 ## ✨ Features
 
 - **Multi-level Visual Programming** — combine Redux-style `Store / Reducer` + `Action` flows with low-level `useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `JSX`, and `Style` blocks.
-- **JavaScript Functions & Values** — create typed primitive variables, sync functions with return-value pins, async functions with Promise flow, and generators with `yield`.
+- **JavaScript Functions & Values** — create typed primitive variables, sync functions with return-value pins, async functions with Promise flow, generators with `yield`, and custom statement blocks that continue execution through Flow.
 - **Chains & Branching (`if / else` and Ternary `? :`)** — connect `Event Handler` nodes through `Condition` blocks to branch imperative reducer/setter logic or render conditional JSX UI (`? :` / `&&`).
 - **Real-Time Code Generation** — instant multi-file output with toggles for **TypeScript / JavaScript** and **Modular (`store.ts` + `styles.module.css`) / Single File**.
 - **Interactive Live Preview** — transpiles your generated React code in the browser via `sucrase` and mounts a live, clickable component inside an isolated error boundary.
+- **Reusable Component Canvases** — edit root component metadata above the canvas, define typed props, and open child components in separate tabs. Multiple instances share one component definition and generate separate importable files.
+- **Separate Render and Markup** — each canvas has a permanent, draggable `RENDER` entry for its component return value; build nested tags, attributes, text, and expressions inside a dedicated `Markup Tree` block. An unconnected render entry generates `return null;`.
 - **Visual Style Builder** — design styles with flex/grid controls, spacing, radius, and colors, exporting as **Inline `style={{}}`**, **Tailwind utility classes**, or **CSS Modules**.
 - **Auto-Layout & Persistence** — one-click left-to-right hierarchical layout via `@dagrejs/dagre`, JSON graph export/import, and automatic `localStorage` persistence.
 
@@ -57,13 +59,17 @@ flowchart LR
 | | `Async Function` | Creates an `async` function that continues through its flow output after awaiting. |
 | | `Generator / yield` | Creates a `function*` or `async function*` with generator iteration. |
 | | `Promise / async-await` | Builds Promise chains, `async/await`, or `Promise.all()` blocks. |
+| | `JavaScript Code` | Runs multiple statements on Flow input, then continues through Flow output; can use component or global scope. |
 | **Chains & Branching** | `Event Handler` | `onClick`, `onChange`, `onSubmit`, `onKeyDown` handlers with optional `e.preventDefault()`. |
 | | `Branch (If / Ternary)` | Dual-mode branching: `if / else` for control flow or `? :` / `&&` for JSX rendering. |
 | | `Switch / Case` | Routes flow or JSX through matching `case` values and an optional `default`. |
 | | `List .map()` | Iterates over arrays/state and renders a keyed JSX template per item. |
-| **Component, JSX & Styles** | `React Component` | Visual scope container for component-level hooks, functions, handlers, JSX, and styles; supports typed props and `export default`. |
-| | `JSX Element` | Any HTML tag or component (`div`, `button`, `input`, `h2`, `ul`, `li`, etc.) with attributes and `{expr}` text. |
-| | `Styles Block` | Visual layout/color/border editor generating Inline styles, Tailwind classes, or CSS Modules. |
+| **Component, JSX & Styles** | `Component Instance` | A reusable child-component block with named prop inputs plus object `props`, `children`, `key`, and `ref` pins; double-click it to open that component's dedicated canvas. |
+| | `Root Component Canvas` | The main canvas represents the root component. Edit its name, props, and export mode in the canvas header. |
+| | `Markup Tree` | Builds nested HTML tags, attributes, text, and JavaScript expressions. Connect JSX children to any nested tag; toggle to a read-only JSX text view. |
+| | `RENDER` | Permanent, draggable component return entry. Connect JSX here; without an input the component returns `null`. |
+| | `JSX Element` | Builds markup one tag at a time; connect blocks through their `children` pins to construct a JSX tree. |
+| | `Styles Block` | Visual layout/color/border editor generating Inline styles, Tailwind classes, or CSS Modules; toggle to a read-only text view of the generated style output. |
 
 ### Typed Wire Signals
 
@@ -74,6 +80,10 @@ flowchart LR
 | Emerald | **JSX Tree** | Builds nested JSX elements (ordered top-to-bottom by canvas Y coordinate), conditional UI, and `.map()` output. |
 | Rose | **Styles** | Attaches `Style` blocks to `JSX Element` nodes. |
 
+Connections default to straight lines; choose Straight, Bezier, Step, Smooth Step, or Simple Bezier in the toolbar. Flow connections are automatically colored by their likely event-loop queue: amber for the main queue, cyan for microtasks, violet for macrotasks, and rose for events. Select a Flow connection to change its queue classification manually; other wire types keep their existing colors.
+
+Each component canvas separates its permanent, draggable `RENDER` return entry from the `START` flow entry. `START` runs connected component-scope code on every render; `RENDER` receives the JSX returned by the component, or generates `return null;` when left unconnected. The root `App` is the canvas itself rather than a node; global-scope code is emitted at module scope and runs when the generated module loads.
+
 ---
 
 ## 📦 Built-in Templates
@@ -81,7 +91,7 @@ flowchart LR
 1. **Store + Branching Counter** — `useReducer` store, `INCREMENT` / `DECREMENT` / `RESET` actions, `if (state.count < 10)` flow branching, `useMemo`, and conditional JSX milestone badge.
 2. **Todo List (Hooks + Map)** — `useState`, `useEffect`, form `onSubmit` validation branch, `List .map()`, and empty-state ternary rendering.
 3. **Auth Toggle (Branching)** — boolean state toggle switching between Dashboard and Guest views.
-4. **Blank Canvas** — clean starting point with a single `App` component node.
+4. **Blank Canvas** — clean starting point with an `App` canvas and its render entry.
 
 ---
 
@@ -106,7 +116,7 @@ bun --bun run dev
 | Command | Description |
 | :--- | :--- |
 | `bun --bun run dev` | Start local development server |
-| `bun test` | Run code generator unit tests (`src/codegen/generator.test.ts`) |
+| `bun test` | Run generator and layout unit tests |
 | `bun --bun run build` | Typecheck (`tsc -b`) and build production bundle to `dist/` |
 | `bun --bun run build:pages` | Build static GitHub Pages bundle to `docs/` |
 | `bun --bun run preview` | Preview production build locally |
@@ -119,7 +129,7 @@ bun --bun run dev
 ├── docs/                           # Static production build served on GitHub Pages
 ├── src/
 │   ├── codegen/
-│   │   ├── generator.ts            # Graph-to-React/TS/CSS code generator
+│   │   ├── generator.ts            # Project/graph-to-React/TS/CSS code generator
 │   │   └── generator.test.ts       # Unit tests + Sucrase compile checks
 │   ├── components/
 │   │   ├── nodes/
@@ -134,8 +144,9 @@ bun --bun run dev
 │   ├── types/
 │   │   └── flow.ts                 # TypeScript interfaces for nodes, edges & codegen
 │   ├── utils/
-│   │   └── layout.ts               # Dagre auto-layout & edge signal styling
-│   ├── App.tsx                     # Main 3-pane visual programming studio
+│   │   ├── layout.ts               # Dagre auto-layout & edge signal styling
+│   │   └── project.ts              # Component definitions and legacy graph migration
+│   ├── App.tsx                     # Multi-canvas visual programming studio
 │   ├── index.css                   # Tailwind CSS v4 & React Flow theme overrides
 │   └── main.tsx
 ├── index.html

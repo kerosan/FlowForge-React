@@ -1,9 +1,18 @@
 import type { Edge, Node } from '@xyflow/react';
 
 export type PortKind = 'state' | 'flow' | 'jsx' | 'style';
+export type EdgeLineStyle =
+  | 'bezier'
+  | 'straight'
+  | 'step'
+  | 'smoothstep'
+  | 'simplebezier';
+export type QueueKind = 'main' | 'microtask' | 'macrotask' | 'event';
+export type QueueKindMode = 'auto' | 'manual';
 
 export type StudioNodeType =
   | 'component'
+  | 'componentInstance'
   | 'store'
   | 'action'
   | 'useState'
@@ -14,13 +23,17 @@ export type StudioNodeType =
   | 'jsFunction'
   | 'jsAsyncFunction'
   | 'jsGenerator'
+  | 'jsCode'
+  | 'renderFlow'
+  | 'componentRender'
   | 'jsPromise'
   | 'eventHandler'
   | 'condition'
   | 'switchBlock'
   | 'listMap'
   | 'style'
-  | 'jsxElement';
+  | 'jsxElement'
+  | 'markup';
 
 export interface PropField {
   id: string;
@@ -57,6 +70,33 @@ export interface ComponentNodeData extends Record<string, unknown> {
   exportDefault: boolean;
   scopeWidth?: number;
   scopeHeight?: number;
+}
+
+export interface ComponentInstanceProp extends PropField {
+  expression: string;
+}
+
+export interface ComponentInstanceNodeData extends Record<string, unknown> {
+  label: string;
+  componentId: string;
+  props: ComponentInstanceProp[];
+  componentName?: string;
+  componentExportDefault?: boolean;
+}
+
+export interface ComponentDefinition extends Record<string, unknown> {
+  id: string;
+  name: string;
+  props: PropField[];
+  exportDefault: boolean;
+  nodes: StudioNode[];
+  edges: StudioEdge[];
+}
+
+export interface StudioProject extends Record<string, unknown> {
+  version: 2;
+  rootComponentId: string;
+  components: ComponentDefinition[];
 }
 
 export interface StoreNodeData extends Record<string, unknown> {
@@ -145,6 +185,35 @@ export interface JsFunctionNodeData extends Record<string, unknown> {
   assignResultTo: string;
 }
 
+export interface JsCodeNodeData extends Record<string, unknown> {
+  label: string;
+  code: string;
+  scope: 'component' | 'global';
+}
+
+export interface RenderFlowNodeData extends Record<string, unknown> {
+  label: string;
+}
+
+export interface ComponentRenderNodeData extends Record<string, unknown> {
+  label: string;
+  positionMode?: 'auto' | 'manual';
+}
+
+export interface MarkupElement {
+  id: string;
+  tag: string;
+  textContent: string;
+  textIsExpression: boolean;
+  props: JsxPropItem[];
+  children: MarkupElement[];
+}
+
+export interface MarkupNodeData extends Record<string, unknown> {
+  label: string;
+  root: MarkupElement;
+}
+
 export interface JsPromiseNodeData extends Record<string, unknown> {
   label: string;
   mode: 'asyncAwait' | 'promiseChain' | 'promiseAll';
@@ -221,6 +290,7 @@ export interface JsxElementNodeData extends Record<string, unknown> {
 
 export type StudioNodeData =
   | ComponentNodeData
+  | ComponentInstanceNodeData
   | StoreNodeData
   | ActionNodeData
   | UseStateNodeData
@@ -229,6 +299,10 @@ export type StudioNodeData =
   | CustomHookNodeData
   | JsVarNodeData
   | JsFunctionNodeData
+  | JsCodeNodeData
+  | RenderFlowNodeData
+  | ComponentRenderNodeData
+  | MarkupNodeData
   | JsPromiseNodeData
   | EventHandlerNodeData
   | ConditionNodeData
@@ -238,7 +312,12 @@ export type StudioNodeData =
   | JsxElementNodeData;
 
 export type StudioNode = Node<StudioNodeData, StudioNodeType>;
-export type StudioEdge = Edge<{ portKind?: PortKind; label?: string }>;
+export type StudioEdge = Edge<{
+  portKind?: PortKind;
+  label?: string;
+  queueKind?: QueueKind;
+  queueKindMode?: QueueKindMode;
+}>;
 
 export interface CodegenOptions {
   language: 'typescript' | 'javascript';

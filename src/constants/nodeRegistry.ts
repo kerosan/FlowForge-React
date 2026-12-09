@@ -2,6 +2,7 @@ import type {
   JsPrimitiveType,
   PaletteItemMeta,
   PortKind,
+  QueueKind,
   StudioNodeData,
   StudioNodeType,
 } from '../types/flow';
@@ -35,6 +36,20 @@ export const PORT_LABELS: Record<PortKind, string> = {
   flow: 'Event / Flow',
   jsx: 'JSX Tree',
   style: 'Styles',
+};
+
+export const QUEUE_COLORS: Record<QueueKind, string> = {
+  main: '#fbbf24',
+  microtask: '#22d3ee',
+  macrotask: '#a78bfa',
+  event: '#fb7185',
+};
+
+export const QUEUE_LABELS: Record<QueueKind, string> = {
+  main: 'Main queue',
+  microtask: 'Microtasks',
+  macrotask: 'Macrotasks',
+  event: 'Events',
 };
 
 export const PALETTE_ITEMS: PaletteItemMeta[] = [
@@ -129,6 +144,14 @@ export const PALETTE_ITEMS: PaletteItemMeta[] = [
     accent: 'cyan',
     badge: 'ASYNC',
   },
+  {
+    type: 'jsCode',
+    category: 'js',
+    title: 'JavaScript Code',
+    subtitle: 'Run multiple statements, then continue the flow',
+    accent: 'blue',
+    badge: 'CODE',
+  },
   // Logic & Branching
   {
     type: 'eventHandler',
@@ -164,18 +187,26 @@ export const PALETTE_ITEMS: PaletteItemMeta[] = [
   },
   // UI, Styles & Component
   {
-    type: 'component',
+    type: 'componentInstance',
     category: 'ui',
-    title: 'React Component',
-    subtitle: 'Root component + props',
+    title: 'New Component',
+    subtitle: 'Reusable child component with its own canvas',
     accent: 'emerald',
-    badge: 'COMP',
+    badge: 'NEW',
+  },
+  {
+    type: 'markup',
+    category: 'ui',
+    title: 'Markup Tree',
+    subtitle: 'Edit a nested tag tree in one block',
+    accent: 'emerald',
+    badge: 'MARKUP',
   },
   {
     type: 'jsxElement',
     category: 'ui',
     title: 'JSX Element',
-    subtitle: 'div, button, input, h1, etc.',
+    subtitle: 'Build JSX one tag at a time with connected blocks',
     accent: 'emerald',
     badge: 'JSX',
   },
@@ -224,6 +255,12 @@ export function createDefaultNodeData(type: StudioNodeType): StudioNodeData {
         name: 'App',
         props: [],
         exportDefault: true,
+      };
+    case 'componentInstance':
+      return {
+        label: 'ChildComponent',
+        componentId: '',
+        props: [],
       };
     case 'store':
       return {
@@ -336,6 +373,21 @@ export function createDefaultNodeData(type: StudioNodeType): StudioNodeData {
         catchCode: 'console.error(err);',
         finallyCode: '',
       };
+    case 'jsCode':
+      return {
+        label: 'Custom Code',
+        code: '',
+        scope: 'component',
+      };
+    case 'renderFlow':
+      return {
+        label: 'Render Flow',
+      };
+    case 'componentRender':
+      return {
+        label: 'Render',
+        positionMode: 'auto',
+      };
     case 'switchBlock':
       return {
         label: 'switch (status)',
@@ -397,6 +449,18 @@ export function createDefaultNodeData(type: StudioNodeType): StudioNodeData {
         tag: 'div',
         textContent: '',
         props: [],
+      };
+    case 'markup':
+      return {
+        label: 'Markup',
+        root: {
+          id: nextId('markup'),
+          tag: 'div',
+          textContent: '',
+          textIsExpression: false,
+          props: [],
+          children: [],
+        },
       };
   }
 }

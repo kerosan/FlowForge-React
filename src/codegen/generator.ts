@@ -1,5 +1,6 @@
 import type {
   ActionNodeData,
+  ComponentInstanceNodeData,
   CodegenOptions,
   CodegenResult,
   ComponentNodeData,
@@ -8,14 +9,17 @@ import type {
   EventHandlerNodeData,
   GeneratedFile,
   HookNodeData,
+  JsCodeNodeData,
   JsFunctionNodeData,
   JsPromiseNodeData,
   JsVarNodeData,
+  MarkupNodeData,
   JsxElementNodeData,
   ListMapNodeData,
   StoreNodeData,
   StudioEdge,
   StudioNode,
+  StudioProject,
   StyleNodeData,
   SwitchNodeData,
   UseEffectNodeData,
@@ -169,6 +173,20 @@ function buildCssModuleBlock(style: StyleNodeData): string {
   return lines.join('\n');
 }
 
+export function formatStyleAsText(style: StyleNodeData): string {
+  if (style.styleMode === 'tailwind') {
+    return `className=${JSON.stringify(buildTailwindClasses(style))}`;
+  }
+  if (style.styleMode === 'cssModule') {
+    return buildCssModuleBlock(style);
+  }
+
+  const entries = Object.entries(buildInlineStyleObject(style)).map(
+    ([key, value]) => `  ${key}: ${JSON.stringify(value)},`,
+  );
+  return `style={{\n${entries.join('\n')}\n}}`;
+}
+
 export function generateCodeFromGraph(
   nodes: StudioNode[],
   edges: StudioEdge[],
@@ -205,7 +223,9 @@ export function generateCodeFromGraph(
       n.type === 'jsAsyncFunction' ||
       n.type === 'jsGenerator',
   );
+  const jsCodeNodes = nodes.filter((n) => n.type === 'jsCode');
   const jsPromiseNodes = nodes.filter((n) => n.type === 'jsPromise');
+  const componentInstanceNodes = nodes.filter((n) => n.type === 'componentInstance');
   const useEffectNodes = nodes.filter((n) => n.type === 'useEffect');
   const eventHandlerNodes = nodes.filter((n) => n.type === 'eventHandler');
   const componentNodes = nodes.filter((n) => n.type === 'component');
@@ -275,6 +295,27 @@ export function generateCodeFromGraph(
       return ch.destructureReturn.trim() || sanitizeIdent(ch.hookName, 'customVal');
     }
     return 'value';
+  };
+
+  const resolveRefExpr = (edge: StudioEdge | undefined): string => {
+    if (!edge) return '';
+    const source = nodeMap.get(edge.source);
+    if (source?.type === 'hook') {
+      const hook = source.data as HookNodeData;
+      if (hook.hookKind === 'useRef') {
+        return sanitizeIdent(hook.varName, 'ref');
+      }
+    }
+    return resolveStateExpr(edge.source);
+  };
+
+  const resolvePropsExpr = (edge: StudioEdge | undefined): string => {
+    if (!edge) return '';
+    const source = nodeMap.get(edge.source);
+    if (source?.type === 'store') {
+      return storeVarNames.get(source.id)?.stateVar || 'state';
+    }
+    return resolveStateExpr(edge.source);
   };
 
   // Resolve connected dependency identifiers for hooks
@@ -387,6 +428,16 @@ export function generateCodeFromGraph(
           ? resolveStateExpr(valueEdge.source)
           : sd.setterExpression.trim() || 'prev => prev';
         statements.push(`${setter}(${expr});`);
+      } else if (target.type === 'jsCode') {
+        const codeData = target.data as JsCodeNodeData;
+        if (codeData.scope !== 'global') {
+          const code = codeData.code.trim();
+          if (code) {
+            if (/\bawait\b/.test(code)) flowCtx.usesAwait = true;
+            statements.push(code);
+          }
+        }
+        statements.push(...emitFlowFromPort(target.id, 'flow-out', nextVisited, flowCtx));
       } else if (target.type === 'condition') {
         const expr = buildConditionExpr(target);
         const trueStmts = emitFlowFromPort(target.id, 'true-flow', nextVisited, flowCtx);
@@ -501,10 +552,10 @@ export function generateCodeFromGraph(
           const thenLines = [pd.thenCode.trim(), ...thenFlow].filter(Boolean);
           const catchLines = [pd.catchCode.trim(), ...catchFlow].filter(Boolean);
           statements.push(`${expr}`);
-          statements.push(`  .then((${resVar}) => {`);
+          statements.push(`  .then(${flowCtx.usesAwait ? 'async ' : ''}(${resVar}) => {`);
           if (thenLines.length > 0) statements.push(indentLines(thenLines.join('\n'), 4));
           statements.push('  })');
-          statements.push('  .catch((err) => {');
+          statements.push(`  .catch(${flowCtx.usesAwait ? 'async ' : ''}(err) => {`);
           if (catchLines.length > 0) statements.push(indentLines(catchLines.join('\n'), 4));
           statements.push('  })' + (pd.finallyCode.trim() ? '' : ';'));
           if (pd.finallyCode.trim()) {
@@ -659,15 +710,201 @@ export function generateCodeFromGraph(
     const node = nodeMap.get(nodeId);
     if (!node) return '';
 
+    if (node.type === 'componentInstance') {
+      const instance = node.data as ComponentInstanceNodeData;
+      const componentName = toPascalCase(instance.componentName || instance.label, 'Child');
+      const propsObjectEdge = incoming(node.id, 'props-in')[0];
+      const childEdges = incoming(node.id, 'children-in').sort((a, b) => {
+        const na = nodeMap.get(a.source);
+        const nb = nodeMap.get(b.source);
+        return (na?.position.y ?? 0) - (nb?.position.y ?? 0);
+      });
+      const keyEdge = incoming(node.id, 'key-in')[0];
+      const refEdge = incoming(node.id, 'ref-in')[0];
+      const props = [
+        ...(propsObjectEdge
+          ? [`{...${resolvePropsExpr(propsObjectEdge)}}`]
+          : []),
+        ...instance.props
+          .filter(
+            (prop) =>
+              prop.name !== 'key' &&
+              !(prop.name === 'children' && childEdges.length > 0) &&
+              !(prop.name === 'ref' && refEdge),
+          )
+          .map((prop) => {
+            const valueEdge = incoming(node.id, `prop-${prop.id}`)[0];
+            const value =
+              (valueEdge ? resolveStateExpr(valueEdge.source) : prop.expression.trim()) ||
+              prop.defaultValue.trim();
+            return value
+              ? `${sanitizeIdent(prop.name, 'prop')}={${value}}`
+              : '';
+          })
+          .filter(Boolean),
+      ];
+      const keyExpr = keyEdge ? resolveStateExpr(keyEdge.source) : extraKeyExpr || '';
+      const refExpr = resolveRefExpr(refEdge);
+      if (keyExpr) props.push(`key={${keyExpr}}`);
+      if (refExpr) props.push(`ref={${refExpr}}`);
+
+      const renderedChildren = childEdges
+        .map((edge) => renderJsx(edge.source, nextVisited))
+        .filter(Boolean);
+      const attrStr = props.length > 0 ? ` ${props.join(' ')}` : '';
+      if (renderedChildren.length === 0) return `<${componentName}${attrStr} />`;
+      return `<${componentName}${attrStr}>\n${indentLines(
+        renderedChildren.join('\n'),
+        2,
+      )}\n</${componentName}>`;
+    }
+
+    if (node.type === 'markup') {
+      const data = node.data as MarkupNodeData;
+      const rootPropsExpr = resolvePropsExpr(
+        incoming(node.id, 'props-in')[0],
+      );
+      const rootKeyEdge = incoming(node.id, 'key-in')[0];
+      const rootKeyExpr = rootKeyEdge
+        ? resolveStateExpr(rootKeyEdge.source)
+        : extraKeyExpr;
+      const rootRefExpr = resolveRefExpr(incoming(node.id, 'ref-in')[0]);
+      const connectedRootChildren = incoming(node.id, 'children-in');
+
+      const renderElement = (
+        element: MarkupNodeData['root'],
+        isRoot: boolean,
+      ): string => {
+        const tag = element.tag.trim() || 'div';
+        const styleClassNames: string[] = [];
+        const inlineStyleObject: Record<string, string> = {};
+        const manualClassProps = element.props.filter(
+          (prop) => prop.key.trim() === 'className',
+        );
+        const manualStyleProp = element.props.find(
+          (prop) => prop.key.trim() === 'style' && prop.isExpression,
+        );
+        if (isRoot) {
+          for (const styleEdge of incoming(node.id, 'style-in')) {
+            const styleNode = nodeMap.get(styleEdge.source);
+            if (styleNode?.type !== 'style') continue;
+            const styleData = styleNode.data as StyleNodeData;
+            if (styleData.styleMode === 'tailwind') {
+              const classes = buildTailwindClasses(styleData);
+              if (classes) styleClassNames.push(JSON.stringify(classes));
+            } else if (styleData.styleMode === 'inline') {
+              Object.assign(inlineStyleObject, buildInlineStyleObject(styleData));
+            } else {
+              styleClassNames.push(
+                `styles.${sanitizeIdent(styleData.className || 'box', 'box')}`,
+              );
+            }
+          }
+        }
+        const classNameParts = [
+          ...styleClassNames,
+          ...manualClassProps.map((prop) =>
+            prop.isExpression ? `(${prop.value})` : JSON.stringify(prop.value),
+          ),
+        ];
+        const hasGeneratedClass = isRoot && classNameParts.length > 0;
+        const styleEntries = Object.entries(inlineStyleObject).map(
+          ([key, value]) => `${key}: ${JSON.stringify(value)}`,
+        );
+        const hasGeneratedStyle =
+          isRoot && (styleEntries.length > 0 || Boolean(manualStyleProp));
+        const attrs = element.props
+          .filter((prop) => {
+            const key = prop.key.trim();
+            if (!key) return false;
+            if (isRoot && hasGeneratedClass && key === 'className') return false;
+            if (isRoot && hasGeneratedStyle && key === 'style') return false;
+            if (isRoot && key === 'key' && rootKeyExpr) return false;
+            if (isRoot && key === 'ref' && rootRefExpr) return false;
+            return true;
+          })
+          .map((prop) => {
+            const key = prop.key.trim();
+            return prop.isExpression
+              ? `${key}={${prop.value}}`
+              : `${key}="${prop.value.replace(/"/g, '&quot;')}"`;
+          });
+        if (hasGeneratedClass) {
+          if (classNameParts.length === 1) {
+            const className = classNameParts[0];
+            attrs.push(
+              className.startsWith('"')
+                ? `className=${className}`
+                : `className={${className}}`,
+            );
+          } else {
+            attrs.push(
+              `className={[${classNameParts.join(', ')}].filter(Boolean).join(' ')}`,
+            );
+          }
+        }
+        if (hasGeneratedStyle) {
+          const styleParts = [
+            ...(manualStyleProp ? [`...(${manualStyleProp.value})`] : []),
+            ...styleEntries,
+          ];
+          attrs.push(`style={{ ${styleParts.join(', ')} }}`);
+        }
+        if (isRoot && rootPropsExpr) attrs.unshift(`{...${rootPropsExpr}}`);
+        if (isRoot && rootKeyExpr) attrs.push(`key={${rootKeyExpr}}`);
+        if (isRoot && rootRefExpr) attrs.push(`ref={${rootRefExpr}}`);
+        const attrStr = attrs.length > 0 ? ` ${attrs.join(' ')}` : '';
+        const connectedChildren = [
+          ...incoming(node.id, `children-in-${element.id}`),
+          ...(isRoot ? connectedRootChildren : []),
+        ]
+          .sort((a, b) => {
+            const na = nodeMap.get(a.source);
+            const nb = nodeMap.get(b.source);
+            return (na?.position.y ?? 0) - (nb?.position.y ?? 0);
+          })
+          .map((edge) => renderJsx(edge.source, nextVisited))
+          .filter(Boolean);
+        const children = [
+          ...element.children.map((child) => renderElement(child, false)),
+          ...connectedChildren,
+        ];
+        const text = element.textContent
+          ? element.textIsExpression
+            ? `{${element.textContent}}`
+            : element.textContent.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          : '';
+        if (
+          SELF_CLOSING_TAGS.has(tag.toLowerCase()) &&
+          children.length === 0 &&
+          !text
+        ) {
+          return `<${tag}${attrStr} />`;
+        }
+        const bodyParts = [text, ...children].filter(Boolean);
+        if (bodyParts.length === 0) return `<${tag}${attrStr}></${tag}>`;
+        return `<${tag}${attrStr}>\n${indentLines(
+          bodyParts.join('\n'),
+          2,
+        )}\n</${tag}>`;
+      };
+
+      return renderElement(data.root, true);
+    }
+
     if (node.type === 'jsxElement') {
       const jd = node.data as JsxElementNodeData;
       const tag = jd.tag.trim() || 'div';
       const attrs: string[] = [];
-
-      if (extraKeyExpr) {
-        const hasKey = jd.props.some((p) => p.key === 'key');
-        if (!hasKey) attrs.push(`key={${extraKeyExpr}}`);
-      }
+      const propsObjectEdge =
+        incoming(node.id, 'props-in')[0] || incoming(node.id, 'data-in')[0];
+      const propsObjectExpr = resolvePropsExpr(propsObjectEdge);
+      const keyEdge = incoming(node.id, 'key-in')[0];
+      const keyExpr = keyEdge
+        ? resolveStateExpr(keyEdge.source)
+        : extraKeyExpr;
+      const refExpr = resolveRefExpr(incoming(node.id, 'ref-in')[0]);
+      const hasManualKey = jd.props.some((prop) => prop.key.trim() === 'key');
 
       // Attached Styles
       let styleClassNames: string[] = [];
@@ -705,6 +942,9 @@ export function generateCodeFromGraph(
       for (const prop of jd.props) {
         const key = prop.key.trim();
         if (!key) continue;
+        if (key === 'key' && keyEdge) continue;
+        if (key === 'ref' && incoming(node.id, 'ref-in').length > 0) continue;
+        if (key === 'children' && incoming(node.id, 'children-in').length > 0) continue;
         if (key === 'className' && !prop.isExpression) {
           customClassName = prop.value;
           continue;
@@ -732,7 +972,14 @@ export function generateCodeFromGraph(
         attrs.push(`style={{ ${entries} }}`);
       }
 
-      const attrStr = attrs.length > 0 ? ' ' + attrs.join(' ') : '';
+      if (keyExpr && (keyEdge || !hasManualKey)) attrs.push(`key={${keyExpr}}`);
+      if (refExpr) attrs.push(`ref={${refExpr}}`);
+
+      const allAttrs = [
+        ...(propsObjectExpr ? [`{...${propsObjectExpr}}`] : []),
+        ...attrs,
+      ];
+      const attrStr = allAttrs.length > 0 ? ' ' + allAttrs.join(' ') : '';
 
       // Children sorted top-to-bottom by canvas Y coordinate
       const childEdges = incoming(node.id, 'children-in').sort((a, b) => {
@@ -947,10 +1194,11 @@ export function generateCodeFromGraph(
     const lines: string[] = [];
 
     // Props interface for TS
-    if (isTs && cd.props.length > 0) {
+    const componentProps = cd.props.filter((prop) => prop.name !== 'key');
+    if (isTs && componentProps.length > 0) {
       lines.push(`interface ${compName}Props {`);
-      for (const p of cd.props) {
-        const opt = p.defaultValue ? '?' : '';
+      for (const p of componentProps) {
+        const opt = p.defaultValue || p.name === 'children' || p.name === 'ref' ? '?' : '';
         lines.push(`  ${sanitizeIdent(p.name, 'prop')}${opt}: ${p.type || 'any'};`);
       }
       lines.push('}');
@@ -958,8 +1206,8 @@ export function generateCodeFromGraph(
     }
 
     const propsParam =
-      cd.props.length > 0
-        ? `{ ${cd.props
+      componentProps.length > 0
+        ? `{ ${componentProps
             .map((p) => {
               const pname = sanitizeIdent(p.name, 'prop');
               return p.defaultValue ? `${pname} = ${p.defaultValue}` : pname;
@@ -1140,12 +1388,55 @@ export function generateCodeFromGraph(
       bodyLines.push('};');
     }
 
+    if (compNode) {
+      const flowCtx = { usesAwait: false };
+      const renderFlowNode = nodes.find(
+        (node) => node.type === 'renderFlow' && node.parentId === compNode.id,
+      );
+      const flowStmts = emitFlowFromPort(
+        renderFlowNode?.id ?? compNode.id,
+        'flow-out',
+        new Set(),
+        flowCtx,
+      );
+      if (flowStmts.length > 0) {
+        if (flowCtx.usesAwait) {
+          bodyLines.push('');
+          bodyLines.push(`(async () => {\n${indentLines(flowStmts.join('\n'), 2)}\n})();`);
+        } else {
+          bodyLines.push(...flowStmts);
+        }
+      }
+    }
+
     // Root JSX
     let rootJsx = '';
     if (compNode) {
-      const jsxIn = incoming(compNode.id, 'jsx-in')[0];
-      if (jsxIn) {
-        rootJsx = renderJsx(jsxIn.source, new Set());
+      const renderNode = nodes.find((node) => node.type === 'componentRender');
+      if (renderNode) {
+        const renderEdges = incoming(renderNode.id, 'jsx-in').sort((a, b) => {
+          const na = nodeMap.get(a.source);
+          const nb = nodeMap.get(b.source);
+          return (na?.position.y ?? 0) - (nb?.position.y ?? 0);
+        });
+        const renderedRoots = renderEdges
+          .map((edge) => renderJsx(edge.source, new Set()))
+          .filter(Boolean);
+        if (renderedRoots.length === 1) {
+          rootJsx = renderedRoots[0];
+        } else if (renderedRoots.length > 1) {
+          rootJsx = `<>\n${indentLines(renderedRoots.join('\n'), 2)}\n</>`;
+        }
+        if (renderedRoots.length === 0) {
+          bodyLines.push('');
+          bodyLines.push('return null;');
+          lines.push(indentLines(bodyLines.join('\n'), 2));
+          lines.push('}');
+          return lines.join('\n');
+        }
+      } else {
+        const jsxIn = incoming(compNode.id, 'jsx-in')[0];
+        if (jsxIn) rootJsx = renderJsx(jsxIn.source, new Set());
       }
     }
     if (!rootJsx) {
@@ -1226,6 +1517,28 @@ export function generateCodeFromGraph(
     mainLines.push(`import React from 'react';`);
   }
 
+  const componentImportName = componentNodes[0]
+    ? toPascalCase(
+        (componentNodes[0].data as ComponentNodeData).name || 'App',
+        'App',
+      )
+    : 'App';
+  const componentImports = new Map<string, boolean>();
+  for (const instanceNode of componentInstanceNodes) {
+    const instance = instanceNode.data as ComponentInstanceNodeData;
+    const name = toPascalCase(instance.componentName || instance.label, 'Child');
+    if (name !== componentImportName) {
+      componentImports.set(name, instance.componentExportDefault ?? true);
+    }
+  }
+  for (const [name, isDefault] of componentImports) {
+    mainLines.push(
+      isDefault
+        ? `import ${name} from './${name}';`
+        : `import { ${name} } from './${name}';`,
+    );
+  }
+
   if (storeNodes.length > 0 && options.modularStore) {
     mainLines.push(
       `import { ${storeImportsToApp.join(', ')} } from './store';`,
@@ -1246,6 +1559,16 @@ export function generateCodeFromGraph(
     for (const mv of moduleScopeJsVars) {
       mainLines.push(emitJsVarLine(mv));
     }
+    mainLines.push('');
+  }
+
+  const globalCode = jsCodeNodes
+    .map((node) => node.data as JsCodeNodeData)
+    .filter((data) => data.scope === 'global')
+    .map((data) => data.code.trim())
+    .filter(Boolean);
+  if (globalCode.length > 0) {
+    mainLines.push(globalCode.join('\n\n'));
     mainLines.push('');
   }
 
@@ -1279,6 +1602,163 @@ export function generateCodeFromGraph(
     language: mainExt,
     content: mainLines.join('\n') + '\n',
   });
+
+  return { files, warnings };
+}
+
+export function generateCodeFromProject(
+  project: StudioProject,
+  options: CodegenOptions,
+): CodegenResult {
+  const definitions = new Map(project.components.map((component) => [component.id, component]));
+  const componentNames = new Map<string, string>();
+  const usedNames = new Set<string>();
+  const warnings: string[] = [];
+
+  for (const component of project.components) {
+    const baseName = toPascalCase(component.name || 'Component', 'Component');
+    let name = baseName;
+    let suffix = 2;
+    while (usedNames.has(name)) {
+      name = `${baseName}${suffix}`;
+      suffix += 1;
+    }
+    if (name !== baseName) {
+      warnings.push(`Component name "${component.name}" is duplicated; generated as "${name}".`);
+    }
+    usedNames.add(name);
+    componentNames.set(component.id, name);
+  }
+
+  const files: GeneratedFile[] = [];
+  const storeExt = options.language === 'typescript' ? 'ts' : 'js';
+  const mainExt = options.language === 'typescript' ? 'tsx' : 'jsx';
+  const rootComponent = definitions.get(project.rootComponentId);
+  const orderedComponents = rootComponent
+    ? [rootComponent, ...project.components.filter((item) => item.id !== rootComponent.id)]
+    : project.components;
+
+  for (const component of orderedComponents) {
+    const componentName = componentNames.get(component.id) || 'Component';
+    const instances = project.components.flatMap((parent) =>
+      parent.nodes
+        .filter((node) => node.type === 'componentInstance')
+        .map((node) => ({
+          node,
+          edges: parent.edges,
+        })),
+    ).filter(
+      ({ node }) =>
+        (node.data as ComponentInstanceNodeData).componentId === component.id,
+    );
+    const needsChildrenProp = instances.some(({ node, edges }) =>
+      edges.some(
+        (edge) => edge.target === node.id && edge.targetHandle === 'children-in',
+      ),
+    );
+    const needsRefProp = instances.some(({ node, edges }) =>
+      edges.some((edge) => edge.target === node.id && edge.targetHandle === 'ref-in'),
+    );
+    const componentProps = (component.props ?? []).filter((prop) => prop.name !== 'key');
+    if (needsChildrenProp && !componentProps.some((prop) => prop.name === 'children')) {
+      componentProps.push({
+        id: `${component.id}-children-prop`,
+        name: 'children',
+        type: 'React.ReactNode',
+        defaultValue: '',
+      });
+    }
+    if (needsRefProp && !componentProps.some((prop) => prop.name === 'ref')) {
+      componentProps.push({
+        id: `${component.id}-ref-prop`,
+        name: 'ref',
+        type: 'React.Ref<any>',
+        defaultValue: '',
+      });
+    }
+
+    const hydratedNodes = component.nodes.map((node) => {
+      if (node.type !== 'componentInstance') return node;
+
+      const instance = node.data as ComponentInstanceNodeData;
+      const definition = definitions.get(instance.componentId);
+      if (!definition) {
+        warnings.push(
+          `Component instance "${instance.label}" references a missing component definition.`,
+        );
+        return node;
+      }
+
+      const existingBindings = new Map(
+        (instance.props ?? []).map((prop) => [prop.id, prop]),
+      );
+      const bindingsByName = new Map(
+        (instance.props ?? []).map((prop) => [prop.name, prop]),
+      );
+      const props = (definition.props ?? []).map((prop) => {
+        const existing = existingBindings.get(prop.id) || bindingsByName.get(prop.name);
+        return {
+          ...prop,
+          expression:
+            existing?.expression === existing?.defaultValue
+              ? prop.defaultValue
+              : existing?.expression ?? prop.defaultValue,
+        };
+      });
+
+      return {
+        ...node,
+        data: {
+          ...instance,
+          label: componentNames.get(definition.id) || definition.name,
+          componentName: componentNames.get(definition.id) || definition.name,
+          componentExportDefault: definition.exportDefault,
+          props,
+        },
+      };
+    });
+
+    const rootNode: StudioNode = {
+      id: `${component.id}-metadata`,
+      type: 'component',
+      position: { x: -10000, y: -10000 },
+      data: {
+        label: component.name,
+        name: componentName,
+        props: componentProps,
+        exportDefault: component.exportDefault,
+      },
+    };
+    const generated = generateCodeFromGraph(
+      [...hydratedNodes, rootNode],
+      component.edges,
+      options,
+    );
+    warnings.push(...generated.warnings);
+
+    for (const file of generated.files) {
+      let filename = file.filename;
+      let content = file.content;
+
+      if (filename === `store.${storeExt}`) {
+        filename = `${componentName}.store.${storeExt}`;
+      } else if (filename === `hooks.${storeExt}`) {
+        filename = `${componentName}.hooks.${storeExt}`;
+      } else if (filename === 'styles.module.css') {
+        filename = `${componentName}.styles.module.css`;
+      } else if (filename === `${componentName}.${mainExt}`) {
+        content = content
+          .replace(/from ['"]\.\/store['"]/g, `from './${componentName}.store'`)
+          .replace(/from ['"]\.\/hooks['"]/g, `from './${componentName}.hooks'`)
+          .replace(
+            /from ['"]\.\/styles\.module\.css['"]/g,
+            `from './${componentName}.styles.module.css'`,
+          );
+      }
+
+      files.push({ ...file, filename, content });
+    }
+  }
 
   return { files, warnings };
 }

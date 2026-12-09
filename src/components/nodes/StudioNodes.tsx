@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import {
+  Handle,
   NodeResizeControl,
+  Position,
   useReactFlow,
   useUpdateNodeInternals,
   type NodeProps,
@@ -26,14 +28,17 @@ import {
 import { BaseNodeCard, type HandleDef } from './BaseNodeCard';
 import type {
   ActionNodeData,
+  ComponentInstanceNodeData,
   ComponentNodeData,
   ConditionNodeData,
   CustomHookNodeData,
   EventHandlerNodeData,
   HookNodeData,
+  JsCodeNodeData,
   JsFunctionNodeData,
   JsPromiseNodeData,
   JsVarNodeData,
+  MarkupNodeData,
   JsxElementNodeData,
   ListMapNodeData,
   StoreNodeData,
@@ -77,7 +82,7 @@ export const ComponentNode: React.FC<NodeProps> = ({ id, data, selected }) => {
         { id: 'hooks-in', label: 'hooks / store', kind: 'state' },
         { id: 'jsx-in', label: 'root JSX', kind: 'jsx' },
       ]}
-      outputs={[{ id: 'props-out', label: 'props', kind: 'state' }]}
+      outputs={[]}
       resizeControl={
         selected ? (
           <NodeResizeControl
@@ -122,6 +127,33 @@ export const ComponentNode: React.FC<NodeProps> = ({ id, data, selected }) => {
         </span>
       </div>
     </BaseNodeCard>
+  );
+};
+
+export const ComponentInstanceNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as ComponentInstanceNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={d.label || 'Component'}
+      badge="COMPONENT"
+      accentColor="#34d399"
+      icon={<Box className="h-3.5 w-3.5" />}
+      inputs={[
+        ...d.props
+          .filter((prop) => !['children', 'key', 'ref'].includes(prop.name))
+          .map((prop) => ({
+            id: `prop-${prop.id}`,
+            label: prop.name,
+            kind: 'state' as const,
+          })),
+        { id: 'props-in', label: 'props object', kind: 'state' },
+        { id: 'children-in', label: 'children', kind: 'jsx' },
+        { id: 'key-in', label: 'key', kind: 'state' },
+        { id: 'ref-in', label: 'ref', kind: 'state' },
+      ]}
+      outputs={[{ id: 'jsx-out', label: 'rendered JSX', kind: 'jsx' }]}
+    />
   );
 };
 
@@ -388,10 +420,12 @@ export const JsxElementNode: React.FC<NodeProps> = ({ data, selected }) => {
       accentColor="#10b981"
       icon={<Code2 className="h-3.5 w-3.5" />}
       inputs={[
-        { id: 'data-in', label: 'data', kind: 'state' },
+        { id: 'props-in', label: 'props object', kind: 'state' },
         { id: 'style-in', label: 'style', kind: 'style' },
         { id: 'event-in', label: 'event', kind: 'flow' },
         { id: 'children-in', label: 'children', kind: 'jsx' },
+        { id: 'key-in', label: 'key', kind: 'state' },
+        { id: 'ref-in', label: 'ref', kind: 'state' },
       ]}
       outputs={[{ id: 'jsx-out', label: 'JSX out', kind: 'jsx' }]}
     >
@@ -510,6 +544,147 @@ export const JsFunctionNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   );
 };
 
+export const JsCodeNode: React.FC<NodeProps> = ({ id, data, selected }) => {
+  const d = data as JsCodeNodeData;
+  const updateInternals = useUpdateNodeInternals();
+  const statements = d.code.split('\n').filter((line) => line.trim());
+  useEffect(() => {
+    updateInternals(id);
+  }, [d.scope, id, updateInternals]);
+
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={d.label || 'Custom Code'}
+      badge="CODE"
+      accentColor="#60a5fa"
+      icon={<Code2 className="h-3.5 w-3.5" />}
+      inputs={
+        d.scope !== 'global' ? [{ id: 'trigger-in', label: 'run', kind: 'flow' }] : []
+      }
+      outputs={
+        d.scope !== 'global' ? [{ id: 'flow-out', label: 'next ->', kind: 'flow' }] : []
+      }
+    >
+      <div className="truncate font-mono text-[10px] text-blue-200">
+        {statements[0] || '// add JavaScript statements'}
+      </div>
+      {statements.length > 1 && (
+        <div className="text-[9px] text-slate-400">+{statements.length - 1} more lines</div>
+      )}
+      <div className="text-[9px] text-slate-400">scope: {d.scope ?? 'component'}</div>
+    </BaseNodeCard>
+  );
+};
+
+export const RenderFlowNode: React.FC<NodeProps> = ({ selected }) => {
+  return (
+    <div
+      aria-label="Component render start"
+      className={`relative min-w-[120px] rounded-xl border shadow-xl backdrop-blur transition-all ${
+        selected
+          ? 'border-indigo-400 ring-2 ring-indigo-500/35 shadow-indigo-950/60'
+          : 'border-slate-700/80 hover:border-slate-500/80'
+      }`}
+      style={{ backgroundColor: 'rgba(15, 23, 42, 0.95)' }}
+    >
+      <div
+        className="relative flex items-center justify-between gap-2 rounded-xl px-3 py-2"
+        style={{
+          background: 'linear-gradient(90deg, #fbbf2422 0%, rgba(15,23,42,0.4) 100%)',
+        }}
+      >
+        <Zap className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+        <span className="shrink-0 rounded border border-amber-400/25 bg-amber-400/10 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-amber-400 uppercase">
+          START
+        </span>
+        <Handle
+          type="source"
+          position={Position.Right}
+          id="flow-out"
+          style={{ background: '#fbbf24', right: -6, top: '50%' }}
+        />
+      </div>
+    </div>
+  );
+};
+
+export const ComponentRenderNode: React.FC<NodeProps> = ({ selected }) => (
+  <div
+    aria-label="Component render output"
+    className={`relative min-w-[112px] rounded-xl border shadow-xl backdrop-blur transition-all ${
+      selected
+        ? 'border-emerald-400 ring-2 ring-emerald-500/35 shadow-emerald-950/60'
+        : 'border-slate-700/80 hover:border-slate-500/80'
+    }`}
+    style={{ backgroundColor: 'rgba(15, 23, 42, 0.95)' }}
+  >
+    <Handle
+      type="target"
+      position={Position.Left}
+      id="jsx-in"
+      style={{ background: '#34d399', left: -6, top: '50%' }}
+    />
+    <div
+      className="flex items-center justify-between gap-2 rounded-xl px-3 py-2"
+      style={{
+        background: 'linear-gradient(90deg, #34d39922 0%, rgba(15,23,42,0.4) 100%)',
+      }}
+    >
+      <Code2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+      <span className="shrink-0 rounded border border-emerald-400/25 bg-emerald-400/10 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-emerald-400 uppercase">
+        RENDER
+      </span>
+    </div>
+  </div>
+);
+
+export const MarkupNode: React.FC<NodeProps> = ({ id, data, selected }) => {
+  const d = data as MarkupNodeData;
+  const updateInternals = useUpdateNodeInternals();
+  const elements: MarkupNodeData['root'][] = [];
+  const collectElements = (element: MarkupNodeData['root']) => {
+    elements.push(element);
+    element.children.forEach(collectElements);
+  };
+  collectElements(d.root);
+  const handleSignature = elements.map((element) => `${element.id}:${element.tag}`).join('|');
+  useEffect(() => {
+    updateInternals(id);
+  }, [handleSignature, id, updateInternals]);
+  const root = d.root;
+
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={d.label || 'Markup'}
+      badge="MARKUP"
+      accentColor="#34d399"
+      icon={<Code2 className="h-3.5 w-3.5" />}
+      inputs={[
+        { id: 'props-in', label: 'props', kind: 'state' },
+        { id: 'key-in', label: 'key', kind: 'state' },
+        { id: 'ref-in', label: 'ref', kind: 'state' },
+        { id: 'style-in', label: 'style', kind: 'style' },
+        { id: 'children-in', label: 'children', kind: 'jsx' },
+        ...elements.map((element) => ({
+          id: `children-in-${element.id}`,
+          label: `<${element.tag || 'div'}> children`,
+          kind: 'jsx' as const,
+        })),
+      ]}
+      outputs={[{ id: 'jsx-out', label: 'JSX', kind: 'jsx' }]}
+    >
+      <div className="truncate font-mono text-[10px] text-emerald-200">
+        &lt;{root.tag || 'div'}&gt;
+      </div>
+      <div className="text-[9px] text-slate-400">
+        {elements.length} {elements.length === 1 ? 'element' : 'elements'}
+      </div>
+    </BaseNodeCard>
+  );
+};
+
 export const JsPromiseNode: React.FC<NodeProps> = ({ data, selected }) => {
   const d = data as JsPromiseNodeData;
   return (
@@ -599,6 +774,7 @@ export const SwitchBlockNode: React.FC<NodeProps> = ({ id, data, selected }) => 
 
 export const STUDIO_NODE_TYPES = {
   component: ComponentNode,
+  componentInstance: ComponentInstanceNode,
   store: StoreNode,
   action: ActionNode,
   useState: UseStateNode,
@@ -609,6 +785,9 @@ export const STUDIO_NODE_TYPES = {
   jsFunction: JsFunctionNode,
   jsAsyncFunction: JsFunctionNode,
   jsGenerator: JsFunctionNode,
+  jsCode: JsCodeNode,
+  renderFlow: RenderFlowNode,
+  componentRender: ComponentRenderNode,
   jsPromise: JsPromiseNode,
   eventHandler: EventHandlerNode,
   condition: ConditionNode,
@@ -616,4 +795,5 @@ export const STUDIO_NODE_TYPES = {
   listMap: ListMapNode,
   style: StyleNode,
   jsxElement: JsxElementNode,
+  markup: MarkupNode,
 };

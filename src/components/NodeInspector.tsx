@@ -1,20 +1,26 @@
 import React from 'react';
-import { Copy, Plus, Sliders, Trash2, X } from 'lucide-react';
+import { Copy, ExternalLink, Plus, Sliders, Trash2, X } from 'lucide-react';
+import { formatStyleAsText } from '../codegen/generator';
 import { JS_PRIMITIVE_DEFAULTS, nextId } from '../constants/nodeRegistry';
 import type {
   ActionNodeData,
+  ComponentInstanceNodeData,
   ComponentNodeData,
   ConditionNodeData,
   CustomHookNodeData,
   EventHandlerNodeData,
   HookNodeData,
+  JsCodeNodeData,
   JsFunctionNodeData,
   JsPrimitiveType,
   JsPromiseNodeData,
   JsVarNodeData,
+  MarkupElement,
+  MarkupNodeData,
   JsxElementNodeData,
   ListMapNodeData,
   StoreNodeData,
+  StudioEdge,
   StudioNode,
   StudioNodeData,
   StyleNodeData,
@@ -22,12 +28,16 @@ import type {
   UseEffectNodeData,
   UseStateNodeData,
 } from '../types/flow';
+import { formatMarkupAsText } from '../utils/markupText';
 
 interface NodeInspectorProps {
   node: StudioNode | null;
+  nodes: StudioNode[];
+  edges: StudioEdge[];
   onChange: (nodeId: string, patch: Partial<StudioNodeData>) => void;
   onDelete: (nodeId: string) => void;
   onDuplicate: (nodeId: string) => void;
+  onOpenComponent: (componentId: string) => void;
   onClose: () => void;
 }
 
@@ -37,13 +47,46 @@ const labelCls = 'mb-1 block text-[11px] font-medium text-slate-400';
 
 const QUICK_TAGS = ['div', 'section', 'button', 'input', 'h1', 'h2', 'p', 'span', 'ul', 'li', 'form'];
 
+function updateMarkupElement(
+  root: MarkupElement,
+  path: number[],
+  update: (element: MarkupElement) => MarkupElement,
+): MarkupElement {
+  if (path.length === 0) return update(root);
+  const [index, ...rest] = path;
+  return {
+    ...root,
+    children: root.children.map((child, childIndex) =>
+      childIndex === index
+        ? updateMarkupElement(child, rest, update)
+        : child,
+    ),
+  };
+}
+
+function createMarkupElement(tag = 'div'): MarkupElement {
+  return {
+    id: nextId('markup'),
+    tag,
+    textContent: '',
+    textIsExpression: false,
+    props: [],
+    children: [],
+  };
+}
+
 export const NodeInspector: React.FC<NodeInspectorProps> = ({
   node,
+  nodes,
+  edges,
   onChange,
   onDelete,
   onDuplicate,
+  onOpenComponent,
   onClose,
 }) => {
+  const [plainTextViews, setPlainTextViews] = React.useState<Record<string, boolean>>({});
+
   if (!node) {
     return (
       <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-slate-500">
@@ -54,6 +97,13 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
   }
 
   const update = (patch: Partial<StudioNodeData>) => onChange(node.id, patch);
+  const isFixedNode = node.type === 'componentRender' || node.type === 'renderFlow';
+  const isPlainTextView = Boolean(plainTextViews[node.id]);
+  const togglePlainTextView = () =>
+    setPlainTextViews((current) => ({
+      ...current,
+      [node.id]: !current[node.id],
+    }));
 
   return (
     <div className="flex h-full flex-col bg-slate-900/90">
@@ -67,20 +117,35 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <button
-            onClick={() => onDuplicate(node.id)}
-            title="Duplicate block"
-            className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-          >
-            <Copy className="h-3.5 w-3.5" />
-          </button>
-          <button
-            onClick={() => onDelete(node.id)}
-            title="Delete block"
-            className="rounded p-1.5 text-slate-400 hover:bg-rose-950/60 hover:text-rose-400"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          {node.type === 'componentInstance' && (
+            <button
+              onClick={() =>
+                onOpenComponent((node.data as ComponentInstanceNodeData).componentId)
+              }
+              title="Open component canvas"
+              className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {!isFixedNode && (
+            <>
+              <button
+                onClick={() => onDuplicate(node.id)}
+                title="Duplicate block"
+                className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={() => onDelete(node.id)}
+                title="Delete block"
+                className="rounded p-1.5 text-slate-400 hover:bg-rose-950/60 hover:text-rose-400"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
           <button
             onClick={onClose}
             title="Close inspector"
@@ -92,6 +157,45 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
       </div>
 
       <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
+        {node.type === 'componentInstance' && (() => {
+          const d = node.data as ComponentInstanceNodeData;
+          return (
+            <>
+              <button
+                onClick={() => onOpenComponent(d.componentId)}
+                className="w-full rounded-md bg-emerald-700/80 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-600"
+              >
+                Open {d.label} canvas
+              </button>
+              <div className="space-y-2">
+                {d.props
+                  .filter((prop) => !['children', 'key', 'ref'].includes(prop.name))
+                  .map((prop) => (
+                  <div key={prop.id}>
+                    <label className={labelCls}>
+                      {prop.name} <span className="text-slate-600">({prop.type})</span>
+                    </label>
+                    <input
+                      className={inputCls}
+                      value={prop.expression}
+                      onChange={(event) =>
+                        update({
+                          props: d.props.map((item) =>
+                            item.id === prop.id
+                              ? { ...item, expression: event.target.value }
+                              : item,
+                          ),
+                        })
+                      }
+                      placeholder={prop.defaultValue}
+                    />
+                  </div>
+                  ))}
+              </div>
+            </>
+          );
+        })()}
+
         {/* COMPONENT */}
         {node.type === 'component' && (() => {
           const d = node.data as ComponentNodeData;
@@ -666,7 +770,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                 <label className={labelCls}>Scope</label>
                 <select
                   className={inputCls}
-                  value={d.scope}
+                  value={d.scope ?? 'component'}
                   onChange={(e) => update({ scope: e.target.value as JsVarNodeData['scope'] })}
                 >
                   <option value="component">Component (per render)</option>
@@ -776,6 +880,51 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                   Async functions return a Promise, so they expose a flow output instead of a return-value pin.
                 </p>
               )}
+            </>
+          );
+        })()}
+
+        {/* JAVASCRIPT CODE */}
+        {node.type === 'jsCode' && (() => {
+          const d = node.data as JsCodeNodeData;
+          return (
+            <>
+              <div>
+                <label className={labelCls}>Block Label</label>
+                <input
+                  className={`${inputCls} font-mono`}
+                  value={d.label}
+                  onChange={(e) => update({ label: e.target.value })}
+                  placeholder="Custom Code"
+                />
+              </div>
+              <div>
+                <label className={labelCls}>JavaScript Statements</label>
+                <textarea
+                  rows={10}
+                  className={`${inputCls} font-mono`}
+                  value={d.code}
+                  onChange={(e) => update({ code: e.target.value })}
+                  placeholder={'firstFunction();\nsecondFunction();'}
+                  spellCheck={false}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Scope</label>
+                <select
+                  className={inputCls}
+                  value={d.scope}
+                  onChange={(e) =>
+                    update({ scope: e.target.value as JsCodeNodeData['scope'] })
+                  }
+                >
+                  <option value="component">Component (Flow-connected)</option>
+                  <option value="global">Global (module scope)</option>
+                </select>
+              </div>
+              <p className="text-[10px] text-blue-300">
+                Component code runs when Flow reaches it; the App render output starts that flow on every render. Global code is emitted at module scope and runs when the module loads.
+              </p>
             </>
           );
         })()}
@@ -1125,39 +1274,54 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
           const d = node.data as StyleNodeData;
           return (
             <>
-              <div>
-                <label className={labelCls}>Style Label</label>
-                <input
-                  className={inputCls}
-                  value={d.label}
-                  onChange={(e) => update({ label: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Output Mode</label>
-                <select
-                  className={inputCls}
-                  value={d.styleMode}
-                  onChange={(e) =>
-                    update({ styleMode: e.target.value as StyleNodeData['styleMode'] })
-                  }
+              <div className="flex items-center justify-between">
+                <span className={labelCls}>Style view</span>
+                <button
+                  onClick={togglePlainTextView}
+                  className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800"
                 >
-                  <option value="inline">Inline style=&#123;&#123; ... &#125;&#125;</option>
-                  <option value="tailwind">Tailwind className</option>
-                  <option value="cssModule">CSS Module (styles.module.css)</option>
-                </select>
+                  {isPlainTextView ? 'Form view' : 'Plain text'}
+                </button>
               </div>
-              {d.styleMode === 'cssModule' && (
+              {isPlainTextView ? (
+                <pre className="select-text overflow-x-auto rounded-md border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed whitespace-pre text-slate-200">
+                  {formatStyleAsText(d)}
+                </pre>
+              ) : (
+                <div className="space-y-3">
                 <div>
-                  <label className={labelCls}>CSS Module Class Name</label>
+                  <label className={labelCls}>Style Label</label>
                   <input
-                    className={`${inputCls} font-mono`}
-                    value={d.className}
-                    onChange={(e) => update({ className: e.target.value })}
+                    className={inputCls}
+                    value={d.label}
+                    onChange={(e) => update({ label: e.target.value })}
                   />
                 </div>
-              )}
-              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className={labelCls}>Output Mode</label>
+                  <select
+                    className={inputCls}
+                    value={d.styleMode}
+                    onChange={(e) =>
+                      update({ styleMode: e.target.value as StyleNodeData['styleMode'] })
+                    }
+                  >
+                    <option value="inline">Inline style=&#123;&#123; ... &#125;&#125;</option>
+                    <option value="tailwind">Tailwind className</option>
+                    <option value="cssModule">CSS Module (styles.module.css)</option>
+                  </select>
+                </div>
+                {d.styleMode === 'cssModule' && (
+                  <div>
+                    <label className={labelCls}>CSS Module Class Name</label>
+                    <input
+                      className={`${inputCls} font-mono`}
+                      value={d.className}
+                      onChange={(e) => update({ className: e.target.value })}
+                    />
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className={labelCls}>Display</label>
                   <select
@@ -1172,8 +1336,8 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                     <option value="inline-flex">inline-flex</option>
                     <option value="grid">grid</option>
                   </select>
-                </div>
-                <div>
+                  </div>
+                  <div>
                   <label className={labelCls}>Direction</label>
                   <select
                     className={inputCls}
@@ -1303,7 +1467,9 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                   value={d.customCss}
                   onChange={(e) => update({ customCss: e.target.value })}
                 />
-              </div>
+                </div>
+                </div>
+              )}
             </>
           );
         })()}
@@ -1413,6 +1579,243 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                   ))}
                 </div>
               </div>
+            </>
+          );
+        })()}
+
+        {node.type === 'markup' && (() => {
+          const d = node.data as MarkupNodeData;
+          const connectedChildren: Record<string, string[]> = {};
+          for (const edge of edges) {
+            if (edge.target !== node.id) continue;
+            const elementId =
+              edge.targetHandle === 'children-in'
+                ? d.root.id
+                : edge.targetHandle?.startsWith('children-in-')
+                  ? edge.targetHandle.slice('children-in-'.length)
+                  : undefined;
+            if (!elementId) continue;
+            const source = nodes.find((item) => item.id === edge.source);
+            const label =
+              (source?.data as { label?: string } | undefined)?.label ?? edge.source;
+            connectedChildren[elementId] = [
+              ...(connectedChildren[elementId] ?? []),
+              label.replace(/\*\//g, '* /'),
+            ];
+          }
+          const patchElement = (
+            path: number[],
+            patch: Partial<MarkupElement>,
+          ) => {
+            update({
+              root: updateMarkupElement(d.root, path, (element) => ({
+                ...element,
+                ...patch,
+              })),
+            });
+          };
+          const renderElementEditor = (
+            element: MarkupElement,
+            path: number[],
+            isRoot = false,
+          ): React.ReactNode => (
+            <div
+              key={element.id}
+              className={`space-y-2 rounded-md border p-2 ${
+                isRoot
+                  ? 'border-emerald-800/70 bg-emerald-950/20'
+                  : 'border-slate-800 bg-slate-950/50'
+              }`}
+            >
+              <div className="flex items-center gap-1">
+                <input
+                  className={inputCls}
+                  value={element.tag}
+                  onChange={(event) =>
+                    patchElement(path, { tag: event.target.value })
+                  }
+                  placeholder="tag name"
+                />
+                {!isRoot && (
+                  <button
+                    onClick={() => {
+                      const parentPath = path.slice(0, -1);
+                      const childIndex = path[path.length - 1];
+                      update({
+                        root: updateMarkupElement(d.root, parentPath, (item) => ({
+                          ...item,
+                          children: item.children.filter(
+                            (_, index) => index !== childIndex,
+                          ),
+                        })),
+                      });
+                    }}
+                    title="Remove element"
+                    className="rounded p-1.5 text-slate-500 hover:bg-rose-950/60 hover:text-rose-400"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              <div>
+                <label className={labelCls}>Text content</label>
+                <input
+                  className={inputCls}
+                  value={element.textContent}
+                  onChange={(event) =>
+                    patchElement(path, { textContent: event.target.value })
+                  }
+                  placeholder={element.textIsExpression ? 'expression' : 'plain text'}
+                />
+                <label className="mt-1 flex items-center gap-1.5 text-[10px] text-slate-400">
+                  <input
+                    type="checkbox"
+                    checked={element.textIsExpression}
+                    onChange={(event) =>
+                      patchElement(path, { textIsExpression: event.target.checked })
+                    }
+                    className="rounded border-slate-700 bg-slate-950"
+                  />
+                  Treat text as a JavaScript expression
+                </label>
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className={labelCls}>Attributes</span>
+                  <button
+                    onClick={() =>
+                      patchElement(path, {
+                        props: [
+                          ...element.props,
+                          {
+                            id: nextId('attr'),
+                            key: 'className',
+                            value: '',
+                            isExpression: false,
+                          },
+                        ],
+                      })
+                    }
+                    className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-emerald-300 hover:bg-slate-700"
+                  >
+                    <Plus className="inline h-3 w-3" /> Add
+                  </button>
+                </div>
+                {element.props.map((prop) => (
+                  <div key={prop.id} className="space-y-1 rounded border border-slate-800 p-1.5">
+                    <div className="flex gap-1">
+                      <input
+                        className={inputCls}
+                        value={prop.key}
+                        onChange={(event) =>
+                          patchElement(path, {
+                            props: element.props.map((item) =>
+                              item.id === prop.id
+                                ? { ...item, key: event.target.value }
+                                : item,
+                            ),
+                          })
+                        }
+                        placeholder="attribute"
+                      />
+                      <button
+                        onClick={() =>
+                          patchElement(path, {
+                            props: element.props.filter((item) => item.id !== prop.id),
+                          })
+                        }
+                        className="rounded p-1 text-slate-500 hover:text-rose-400"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                    <input
+                      className={inputCls}
+                      value={prop.value}
+                      onChange={(event) =>
+                        patchElement(path, {
+                          props: element.props.map((item) =>
+                            item.id === prop.id
+                              ? { ...item, value: event.target.value }
+                              : item,
+                          ),
+                        })
+                      }
+                      placeholder={prop.isExpression ? 'expression' : 'value'}
+                    />
+                    <label className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                      <input
+                        type="checkbox"
+                        checked={prop.isExpression}
+                        onChange={(event) =>
+                          patchElement(path, {
+                            props: element.props.map((item) =>
+                              item.id === prop.id
+                                ? { ...item, isExpression: event.target.checked }
+                                : item,
+                            ),
+                          })
+                        }
+                        className="rounded border-slate-700 bg-slate-950"
+                      />
+                      JavaScript expression
+                    </label>
+                  </div>
+                ))}
+              </div>
+              <div className="space-y-2 border-l border-slate-700 pl-2">
+                {element.children.map((child, index) =>
+                  renderElementEditor(child, [...path, index]),
+                )}
+              </div>
+              <button
+                onClick={() =>
+                  patchElement(path, {
+                    children: [...element.children, createMarkupElement()],
+                  })
+                }
+                className="rounded bg-slate-800 px-2 py-1 text-[10px] text-emerald-300 hover:bg-slate-700"
+              >
+                <Plus className="mr-1 inline h-3 w-3" /> Add child tag
+              </button>
+            </div>
+          );
+          return (
+            <>
+              <div>
+                <div className="flex items-end justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <label className={labelCls}>Block label</label>
+                    <input
+                      className={inputCls}
+                      value={d.label}
+                      onChange={(event) => update({ label: event.target.value })}
+                    />
+                  </div>
+                  <button
+                    onClick={togglePlainTextView}
+                    className="mb-0.5 shrink-0 rounded border border-slate-700 px-2 py-1.5 text-[10px] text-slate-300 hover:bg-slate-800"
+                  >
+                    {isPlainTextView ? 'Tree view' : 'Plain text'}
+                  </button>
+                </div>
+              </div>
+              {isPlainTextView ? (
+                <pre className="select-text overflow-x-auto rounded-md border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed whitespace-pre text-slate-200">
+                  {formatMarkupAsText(d.root, 0, connectedChildren)}
+                </pre>
+              ) : (
+                <>
+                  <div>
+                    <label className={labelCls}>Markup tree</label>
+                    {renderElementEditor(d.root, [], true)}
+                  </div>
+                  <p className="text-[10px] leading-relaxed text-slate-500">
+                    Connect JSX children to the matching tag's child input. The root element
+                    also accepts props, key, ref, and styles; connect its output to RENDER.
+                  </p>
+                </>
+              )}
             </>
           );
         })()}
