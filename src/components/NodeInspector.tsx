@@ -1047,7 +1047,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                 </select>
               </div>
               <p className="text-[10px] text-blue-300">
-                Component code runs when Flow reaches it; the App render output starts that flow on every render. Global code is emitted at module scope and runs when the module loads.
+                Component code runs when Flow reaches it; a return statement exposes its value on a data output. The App render output starts that flow on every render. Global code is emitted at module scope and runs when the module loads.
               </p>
             </>
           );

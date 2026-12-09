@@ -25,6 +25,10 @@ import type {
   UseEffectNodeData,
   UseStateNodeData,
 } from '../types/flow';
+import {
+  getReturnExpression,
+  hasReturnStatement,
+} from '../utils/javascript';
 
 const SELF_CLOSING_TAGS = new Set(['input', 'img', 'br', 'hr', 'meta', 'link']);
 
@@ -290,6 +294,12 @@ export function generateCodeFromGraph(
     if (src.type === 'jsPromise') {
       return sanitizeIdent((src.data as JsPromiseNodeData).varName, 'result');
     }
+    if (src.type === 'jsCode') {
+      const codeData = src.data as JsCodeNodeData;
+      return codeData.scope !== 'global'
+        ? getReturnExpression(codeData.code) ?? 'undefined'
+        : 'undefined';
+    }
     if (src.type === 'customHook') {
       const ch = src.data as CustomHookNodeData;
       return ch.destructureReturn.trim() || sanitizeIdent(ch.hookName, 'customVal');
@@ -389,7 +399,7 @@ export function generateCodeFromGraph(
     sourceId: string,
     sourceHandle: string | undefined,
     visited: Set<string>,
-    flowCtx: { usesAwait: boolean } = { usesAwait: false },
+    flowCtx: { usesAwait: boolean; hasReturn?: boolean } = { usesAwait: false },
   ): string[] => {
     const outEdges = outgoing(sourceId, sourceHandle);
     const statements: string[] = [];
@@ -433,8 +443,11 @@ export function generateCodeFromGraph(
         if (codeData.scope !== 'global') {
           const code = codeData.code.trim();
           if (code) {
-            if (/\bawait\b/.test(code)) flowCtx.usesAwait = true;
+            const usesAwait = /\bawait\b/.test(code);
+            if (usesAwait) flowCtx.usesAwait = true;
+            if (hasReturnStatement(code)) flowCtx.hasReturn = true;
             statements.push(code);
+            if (hasReturnStatement(code)) return statements;
           }
         }
         statements.push(...emitFlowFromPort(target.id, 'flow-out', nextVisited, flowCtx));
@@ -1394,8 +1407,12 @@ export function generateCodeFromGraph(
       bodyLines.push('};');
     }
 
+    let componentHasReturn = false;
     if (compNode) {
-      const flowCtx = { usesAwait: false };
+      const flowCtx: { usesAwait: boolean; hasReturn: boolean } = {
+        usesAwait: false,
+        hasReturn: false,
+      };
       const renderFlowNode =
         nodes.find(
         (node) => node.type === 'renderFlow' && node.parentId === compNode.id,
@@ -1409,6 +1426,7 @@ export function generateCodeFromGraph(
         new Set(),
         flowCtx,
       );
+      componentHasReturn = flowCtx.hasReturn;
       if (flowStmts.length > 0) {
         if (flowCtx.usesAwait) {
           bodyLines.push('');
@@ -1437,7 +1455,7 @@ export function generateCodeFromGraph(
         } else if (renderedRoots.length > 1) {
           rootJsx = `<>\n${indentLines(renderedRoots.join('\n'), 2)}\n</>`;
         }
-        if (renderedRoots.length === 0) {
+        if (renderedRoots.length === 0 && !componentHasReturn) {
           bodyLines.push('');
           bodyLines.push('return null;');
           lines.push(indentLines(bodyLines.join('\n'), 2));
@@ -1471,14 +1489,16 @@ export function generateCodeFromGraph(
         rootJsx = '<div className="p-4 text-slate-400">Connect a JSX Element to Component</div>';
       }
     }
-    if (rootJsx.startsWith('{') && rootJsx.endsWith('}')) {
-      rootJsx = `<>\n${indentLines(rootJsx, 2)}\n</>`;
-    }
+    if (!componentHasReturn) {
+      if (rootJsx.startsWith('{') && rootJsx.endsWith('}')) {
+        rootJsx = `<>\n${indentLines(rootJsx, 2)}\n</>`;
+      }
 
-    bodyLines.push('');
-    bodyLines.push('return (');
-    bodyLines.push(indentLines(rootJsx, 2));
-    bodyLines.push(');');
+      bodyLines.push('');
+      bodyLines.push('return (');
+      bodyLines.push(indentLines(rootJsx, 2));
+      bodyLines.push(');');
+    }
 
     lines.push(indentLines(bodyLines.join('\n'), 2));
     lines.push('}');

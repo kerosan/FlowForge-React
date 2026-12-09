@@ -161,7 +161,7 @@ export const PALETTE_ITEMS: PaletteItemMeta[] = [
     type: 'jsCode',
     category: 'js',
     title: 'JavaScript Code',
-    subtitle: 'Run multiple statements, then continue the flow',
+    subtitle: 'Run statements; return values flow to a data output',
     accent: 'blue',
     badge: 'CODE',
   },

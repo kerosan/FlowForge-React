@@ -26,6 +26,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { BaseNodeCard, type HandleDef } from './BaseNodeCard';
+import { hasReturnStatement } from '../../utils/javascript';
 import type {
   ActionNodeData,
   ComponentInstanceNodeData,
@@ -550,9 +551,10 @@ export const JsCodeNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   const d = data as JsCodeNodeData;
   const updateInternals = useUpdateNodeInternals();
   const statements = d.code.split('\n').filter((line) => line.trim());
+  const hasReturn = d.scope !== 'global' && hasReturnStatement(d.code);
   useEffect(() => {
     updateInternals(id);
-  }, [d.scope, id, updateInternals]);
+  }, [d.code, d.scope, id, updateInternals]);
 
   return (
     <BaseNodeCard
@@ -565,7 +567,14 @@ export const JsCodeNode: React.FC<NodeProps> = ({ id, data, selected }) => {
         d.scope !== 'global' ? [{ id: 'trigger-in', label: 'run', kind: 'flow' }] : []
       }
       outputs={
-        d.scope !== 'global' ? [{ id: 'flow-out', label: 'next ->', kind: 'flow' }] : []
+        d.scope !== 'global'
+          ? [
+              ...(hasReturn
+                ? [{ id: 'result-out', label: 'return', kind: 'state' as const }]
+                : []),
+              { id: 'flow-out', label: 'next ->', kind: 'flow' as const },
+            ]
+          : []
       }
     >
       <div className="truncate font-mono text-[10px] text-blue-200">

@@ -392,6 +392,10 @@ describe('generateCodeFromGraph', () => {
     expect(appFile!.content).toContain('useEffect(');
     expect(appFile!.content).toContain('items.map((item, idx) => (');
     expect(appFile!.content).toContain('{items.length > 0 ? (');
+    expect(appFile!.content).toContain("text: text.trim(), done: false");
+    expect(appFile!.content).toContain("done: !todo.done");
+    expect(appFile!.content).toContain("prev.filter((_, i) => i !== idx)");
+    expect(appFile!.content).toContain("{item.done ? 'Undo' : 'Done'}");
   });
 
   test('todo-hooks project keeps map item JSX inside the map callback', () => {
@@ -408,6 +412,11 @@ describe('generateCodeFromGraph', () => {
       'items.map((item, idx) => (\n            <li',
     );
     expect(appFile!.content.match(/<li\b/g)?.length).toBe(1);
+    expect(appFile!.content).toContain('done: !todo.done');
+    expect(appFile!.content).toContain('prev.filter((_, i) => i !== idx)');
+    expect(
+      transform(appFile!.content, { transforms: ['jsx', 'imports'] }).code.length,
+    ).toBeGreaterThan(0);
   });
 
   test('generates JavaScript primitives, generators, async helpers, custom hooks, and switch JSX', () => {
@@ -547,6 +556,59 @@ describe('generateCodeFromGraph', () => {
 
     expect(generated.indexOf('firstCall();')).toBeLessThan(generated.indexOf('secondCall();'));
     expect(generated.indexOf('secondCall();')).toBeLessThan(generated.indexOf('thirdCall();'));
+    expect(
+      transform(generated, { transforms: ['typescript', 'jsx', 'imports'] }).code.length,
+    ).toBeGreaterThan(0);
+  });
+
+  test('exposes custom code returns as data without returning from the component', () => {
+    const app = makeNode('app', 'component');
+    const renderFlow = makeNode('render-flow', 'renderFlow');
+    renderFlow.parentId = app.id;
+    const renderEntry = makeNode('render-entry', 'componentRender');
+    const code = makeNode('returningCode', 'jsCode');
+    code.data = {
+      ...(code.data as JsCodeNodeData),
+      code: 'alert(11);\nreturn "aaa";',
+      scope: 'component',
+    };
+    const resultVar = makeNode('returned-value', 'jsVar');
+    resultVar.data = {
+      ...(resultVar.data as JsVarNodeData),
+      varName: 'customReturnValue',
+      valueType: 'String',
+      rawValue: '',
+      scope: 'component',
+    };
+
+    const result = generateCodeFromGraph(
+      [app, renderFlow, renderEntry, code, resultVar],
+      [
+        {
+          id: 'start-to-code',
+          source: renderFlow.id,
+          sourceHandle: 'flow-out',
+          target: code.id,
+          targetHandle: 'trigger-in',
+        },
+        {
+          id: 'code-return-to-value',
+          source: code.id,
+          sourceHandle: 'result-out',
+          target: resultVar.id,
+          targetHandle: 'init-in',
+        },
+      ],
+      { language: 'typescript', modularStore: false },
+    );
+    const generated = result.files.find((file) => file.filename === 'App.tsx')!.content;
+
+    expect(generated).toContain(
+      'const customReturnValue = "aaa";',
+    );
+    expect(generated).toContain('alert(11);\n  return "aaa";');
+    expect(generated).toContain('return "aaa";');
+    expect(generated).not.toContain('return null;');
     expect(
       transform(generated, { transforms: ['typescript', 'jsx', 'imports'] }).code.length,
     ).toBeGreaterThan(0);

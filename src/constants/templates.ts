@@ -361,9 +361,11 @@ const todoNodesRaw: StudioNode[] = [
       label: 'items',
       varName: 'items',
       setterName: 'setItems',
-      valueType: 'string[]',
-      initialValue: "['Design visual flow', 'Generate React code']",
-      setterExpression: 'prev => [...prev, text.trim()]',
+      valueType: '{ text: string; done: boolean }[]',
+      initialValue:
+        "[{ text: 'Design visual flow', done: false }, { text: 'Generate React code', done: false }]",
+      setterExpression:
+        'prev => [...prev, { text: text.trim(), done: false }]',
     },
   },
   {
@@ -504,12 +506,75 @@ const todoNodesRaw: StudioNode[] = [
     data: {
       label: 'li ({item})',
       tag: 'li',
-      textContent: '{item}',
+      textContent: '{item.text}',
       props: [
         {
           id: 'p1',
           key: 'style',
-          value: "{ padding: '6px 10px', background: '#1e293b', borderRadius: 6 }",
+          value: "{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', background: '#1e293b', borderRadius: 6, textDecoration: item.done ? 'line-through' : 'none', opacity: item.done ? 0.6 : 1 }",
+          isExpression: true,
+        },
+      ],
+    },
+  },
+  {
+    id: 't-jsx-toggle-done',
+    type: 'jsxElement',
+    position: { x: 320, y: 620 },
+    data: {
+      label: 'button (Toggle done)',
+      tag: 'button',
+      textContent: "{item.done ? 'Undo' : 'Done'}",
+      props: [
+        {
+          id: 'p1',
+          key: 'type',
+          value: 'button',
+          isExpression: false,
+        },
+        {
+          id: 'p2',
+          key: 'onClick',
+          value:
+            '() => setItems(prev => prev.map((todo, i) => i === idx ? { ...todo, done: !todo.done } : todo))',
+          isExpression: true,
+        },
+        {
+          id: 'p3',
+          key: 'style',
+          value:
+            "{ marginLeft: 'auto', padding: '4px 8px', borderRadius: 6, background: '#334155', color: '#e2e8f0', border: 'none', cursor: 'pointer' }",
+          isExpression: true,
+        },
+      ],
+    },
+  },
+  {
+    id: 't-jsx-delete',
+    type: 'jsxElement',
+    position: { x: 320, y: 720 },
+    data: {
+      label: 'button (Delete)',
+      tag: 'button',
+      textContent: 'Delete',
+      props: [
+        {
+          id: 'p1',
+          key: 'type',
+          value: 'button',
+          isExpression: false,
+        },
+        {
+          id: 'p2',
+          key: 'onClick',
+          value: '() => setItems(prev => prev.filter((_, i) => i !== idx))',
+          isExpression: true,
+        },
+        {
+          id: 'p3',
+          key: 'style',
+          value:
+            "{ padding: '4px 8px', borderRadius: 6, background: '#7f1d1d', color: '#fee2e2', border: 'none', cursor: 'pointer' }",
           isExpression: true,
         },
       ],
@@ -631,6 +696,8 @@ const todoEdgesRaw: StudioEdge[] = [
   makeEdge('te8', 't-jsx-btn', 'jsx-out', 't-jsx-form', 'children-in'),
   makeEdge('te9', 't-state-items', 'value-out', 't-map', 'array-in'),
   makeEdge('te10', 't-jsx-li', 'jsx-out', 't-map', 'item-jsx-in'),
+  makeEdge('te18', 't-jsx-toggle-done', 'jsx-out', 't-jsx-li', 'children-in'),
+  makeEdge('te19', 't-jsx-delete', 'jsx-out', 't-jsx-li', 'children-in'),
   makeEdge('te11', 't-map', 'jsx-out', 't-jsx-ul', 'children-in'),
   makeEdge('te12', 't-jsx-ul', 'jsx-out', 't-cond-list', 'true-jsx-in'),
   makeEdge('te13', 't-jsx-empty', 'jsx-out', 't-cond-list', 'false-jsx-in'),
@@ -817,7 +884,7 @@ export const STUDIO_TEMPLATES: StudioTemplate[] = [
   {
     id: 'todo-hooks',
     name: 'Todo List (Hooks + Map)',
-    description: 'useState, useEffect, List .map(), input events & conditional rendering',
+    description: 'useState, useEffect, List .map(), add, toggle done, delete & conditional rendering',
     nodes: applyDagreLayout(todoNodesClean, todoEdgesRaw, 'LR'),
     edges: todoEdgesRaw.map((edge) => decorateEdge(edge, todoNodesClean)),
   },

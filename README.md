@@ -59,11 +59,11 @@ flowchart LR
 | | `Async Function` | Creates an `async` function that continues through its flow output after awaiting. |
 | | `Generator / yield` | Creates a `function*` or `async function*` with generator iteration. |
 | | `Promise / async-await` | Builds Promise chains, `async/await`, or `Promise.all()` blocks. |
-| | `JavaScript Code` | Runs multiple statements on Flow input, then continues through Flow output; can use component or global scope. |
+| | `JavaScript Code` | Runs multiple statements on Flow input, then continues through Flow output; a component-scope `return` exposes its value on a data output. |
 | **Chains & Branching** | `Event Handler` | Receives an event from a JSX Element's right-side event pin and runs its `execute` Flow output; supports `onClick`, `onChange`, `onSubmit`, `onKeyDown`, and optional `e.preventDefault()`. |
 | | `Branch (If / Ternary)` | Dual-mode branching: `if / else` for control flow or `? :` / `&&` for JSX rendering. |
 | | `Switch / Case` | Routes flow or JSX through matching `case` values and an optional `default`. |
-| | `List .map()` | Iterates over arrays/state and renders a keyed JSX template per item. |
+| | `List .map()` | Iterates over arrays/state and renders a keyed JSX template per item, including item-specific actions. |
 | **Component, JSX & Styles** | `Component Instance` | A reusable child-component block with named prop inputs plus object `props`, `children`, `key`, and `ref` pins; double-click it to open that component's dedicated canvas. |
 | | `Root Component Canvas` | The main canvas represents the root component. Edit its name, props, and export mode in the Inspector sidebar when no block is selected. |
 | | `Markup Tree` | Builds nested HTML tags, attributes, text, and JavaScript expressions. Connect JSX children to any nested tag; toggle to a read-only JSX text view. |
