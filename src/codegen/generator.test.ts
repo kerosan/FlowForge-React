@@ -394,6 +394,22 @@ describe('generateCodeFromGraph', () => {
     expect(appFile!.content).toContain('{items.length > 0 ? (');
   });
 
+  test('todo-hooks project keeps map item JSX inside the map callback', () => {
+    const todo = STUDIO_TEMPLATES.find((t) => t.id === 'todo-hooks')!;
+    const project = createStudioProjectFromGraph(todo.nodes, todo.edges);
+    const result = generateCodeFromProject(project, {
+      language: 'javascript',
+      modularStore: false,
+    });
+
+    const appFile = result.files.find((file) => file.filename === 'TodoApp.jsx');
+    expect(appFile).toBeDefined();
+    expect(appFile!.content).toContain(
+      'items.map((item, idx) => (\n            <li',
+    );
+    expect(appFile!.content.match(/<li\b/g)?.length).toBe(1);
+  });
+
   test('generates JavaScript primitives, generators, async helpers, custom hooks, and switch JSX', () => {
     const iifeNode = makeNode('iife', 'jsFunction');
     iifeNode.data = {

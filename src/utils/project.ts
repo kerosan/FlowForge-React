@@ -143,6 +143,7 @@ function ensureComponentRenderEntry(
         (edge) =>
           edge.targetHandle === 'children-in' ||
           edge.targetHandle?.startsWith('children-in-') ||
+          edge.targetHandle === 'item-jsx-in' ||
           edge.targetHandle === 'true-jsx-in' ||
           edge.targetHandle === 'false-jsx-in' ||
           edge.targetHandle === 'default-jsx' ||
