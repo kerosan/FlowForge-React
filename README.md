@@ -68,7 +68,7 @@ flowchart LR
 | | `Root Component Canvas` | The main canvas represents the root component. Edit its name, props, and export mode in the Inspector sidebar when no block is selected. |
 | | `Markup Tree` | Builds nested HTML tags, attributes, text, and JavaScript expressions. Connect JSX children to any nested tag; toggle to a read-only JSX text view. |
 | | `RENDER` | Permanent, draggable component return entry. Connect JSX here; without an input the component returns `null`. |
-| | `JSX Element` | Builds markup one tag at a time; connect `children` pins to construct a tree. Its event output is on the right at the bottom of the block. |
+| | `JSX Element` | Builds markup one tag at a time; connect `children` pins to construct a tree. Its event output is at the top of the right-side ports to keep event wires clear of JSX connections. |
 | | `Styles Block` | Visual layout/color/border editor generating Inline styles, Tailwind classes, or CSS Modules; toggle to a read-only text view of the generated style output. |
 
 ### Typed Wire Signals

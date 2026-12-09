@@ -426,8 +426,10 @@ export const JsxElementNode: React.FC<NodeProps> = ({ data, selected }) => {
         { id: 'key-in', label: 'key', kind: 'state' },
         { id: 'ref-in', label: 'ref', kind: 'state' },
       ]}
-      outputs={[{ id: 'jsx-out', label: 'JSX out', kind: 'jsx' }]}
-      bottomOutput={{ id: 'event-out', label: 'event', kind: 'flow' }}
+      outputs={[
+        { id: 'event-out', label: 'event', kind: 'flow' },
+        { id: 'jsx-out', label: 'JSX out', kind: 'jsx' },
+      ]}
     >
       <div className="space-y-0.5">
         {d.textContent && (
