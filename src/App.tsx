@@ -29,7 +29,12 @@ import { EdgeInspector } from './components/EdgeInspector';
 import { NodeInspector } from './components/NodeInspector';
 import { NodePalette } from './components/NodePalette';
 import { STUDIO_NODE_TYPES } from './components/nodes/StudioNodes';
-import { createDefaultNodeData, nextId } from './constants/nodeRegistry';
+import {
+  EDGE_LINE_STYLES,
+  createDefaultNodeData,
+  isEdgeLineStyle,
+  nextId,
+} from './constants/nodeRegistry';
 import { STUDIO_TEMPLATES } from './constants/templates';
 import type {
   ComponentDefinition,
@@ -58,17 +63,6 @@ import {
 
 const STORAGE_KEY = 'flowforge_react_graph_v1';
 const EDGE_LINE_STYLE_STORAGE_KEY = 'flowforge_edge_line_style_v1';
-const EDGE_LINE_STYLES: EdgeLineStyle[] = [
-  'straight',
-  'bezier',
-  'step',
-  'smoothstep',
-  'simplebezier',
-];
-
-function isEdgeLineStyle(value: string): value is EdgeLineStyle {
-  return EDGE_LINE_STYLES.some((style) => style === value);
-}
 
 function loadEdgeLineStyle(): EdgeLineStyle {
   try {
@@ -706,18 +700,28 @@ const StudioWorkspace: React.FC = () => {
               }}
               className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 focus:border-indigo-500 focus:outline-none"
             >
-              {EDGE_LINE_STYLES.map((style) => (
-                <option key={style} value={style}>
-                  {style === 'simplebezier'
-                    ? 'Simple Bezier'
-                    : style === 'smoothstep'
-                      ? 'Smooth Step'
+              <optgroup label="Orthogonal">
+                {EDGE_LINE_STYLES.filter(
+                  (style) => style === 'step' || style === 'smoothstep',
+                ).map((style) => (
+                  <option key={style} value={style}>
+                    {style === 'smoothstep' ? 'Smooth Step' : 'Step'}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Other line styles">
+                {EDGE_LINE_STYLES.filter(
+                  (style) => style !== 'step' && style !== 'smoothstep',
+                ).map((style) => (
+                  <option key={style} value={style}>
+                    {style === 'simplebezier'
+                      ? 'Simple Bezier'
                       : style.charAt(0).toUpperCase() + style.slice(1)}
-                </option>
-              ))}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </label>
-
           <button
             onClick={handleAutoLayout}
             className="flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
@@ -725,7 +729,6 @@ const StudioWorkspace: React.FC = () => {
             <LayoutGrid className="h-3.5 w-3.5 text-indigo-400" />
             Auto Layout
           </button>
-
           <button
             onClick={handleExportJson}
             title="Export graph JSON"
@@ -825,111 +828,6 @@ const StudioWorkspace: React.FC = () => {
                 );
               })}
             </div>
-            {activeComponent && (
-              <div className="flex min-h-12 flex-wrap items-center gap-3 px-3 py-2">
-                <label className="flex items-center gap-2 text-[11px] text-slate-400">
-                  Component
-                  <input
-                    aria-label="Component name"
-                    value={activeComponent.name}
-                    onChange={(event) =>
-                      handleComponentMetaChange({ name: event.target.value })
-                    }
-                    className="w-36 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
-                  />
-                </label>
-                <label className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                  <input
-                    type="checkbox"
-                    checked={activeComponent.exportDefault}
-                    onChange={(event) =>
-                      handleComponentMetaChange({ exportDefault: event.target.checked })
-                    }
-                  />
-                  Default export
-                </label>
-                <details className="relative">
-                  <summary className="cursor-pointer select-none rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800">
-                    Props ({activeComponent.props.length})
-                  </summary>
-                  <div className="absolute left-0 top-full z-20 mt-1 w-80 rounded-md border border-slate-700 bg-slate-900 p-2 shadow-xl">
-                    <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-200">
-                      Component props
-                      <button
-                        onClick={handleAddComponentProp}
-                        className="rounded bg-indigo-600 px-2 py-1 text-[11px] hover:bg-indigo-500"
-                      >
-                        Add prop
-                      </button>
-                    </div>
-                    <div className="max-h-56 space-y-1 overflow-y-auto">
-                      {activeComponent.props.map((prop) => (
-                        <div key={prop.id} className="grid grid-cols-[1fr_0.7fr_1fr_auto] gap-1">
-                          <input
-                            aria-label={`${prop.name} prop name`}
-                            value={prop.name}
-                            onChange={(event) =>
-                              handleComponentMetaChange({
-                                props: activeComponent.props.map((item) =>
-                                  item.id === prop.id
-                                    ? { ...item, name: event.target.value }
-                                    : item,
-                                ),
-                              })
-                            }
-                            className="min-w-0 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px]"
-                          />
-                          <input
-                            aria-label={`${prop.name} prop type`}
-                            value={prop.type}
-                            onChange={(event) =>
-                              handleComponentMetaChange({
-                                props: activeComponent.props.map((item) =>
-                                  item.id === prop.id
-                                    ? { ...item, type: event.target.value }
-                                    : item,
-                                ),
-                              })
-                            }
-                            className="min-w-0 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px]"
-                          />
-                          <input
-                            aria-label={`${prop.name} default value`}
-                            value={prop.defaultValue}
-                            onChange={(event) =>
-                              handleComponentMetaChange({
-                                props: activeComponent.props.map((item) =>
-                                  item.id === prop.id
-                                    ? { ...item, defaultValue: event.target.value }
-                                    : item,
-                                ),
-                              })
-                            }
-                            className="min-w-0 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px]"
-                          />
-                          <button
-                            aria-label={`Remove ${prop.name} prop`}
-                            onClick={() =>
-                              handleComponentMetaChange({
-                                props: activeComponent.props.filter(
-                                  (item) => item.id !== prop.id,
-                                ),
-                              })
-                            }
-                            className="rounded px-1 text-slate-400 hover:bg-slate-800 hover:text-red-400"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </details>
-                <span className="ml-auto text-[10px] text-slate-500">
-                  Double-click a component block to open its canvas
-                </span>
-              </div>
-            )}
           </div>
           <div className="relative min-h-0 flex-1">
             <ReactFlow
@@ -993,7 +891,7 @@ const StudioWorkspace: React.FC = () => {
             <>
               <div
                 className={`overflow-hidden border-b border-slate-800 ${
-                  selectedNode || selectedEdge ? 'h-[44%]' : 'h-24'
+                  selectedNode || selectedEdge ? 'h-[44%]' : 'h-[42%]'
                 }`}
               >
                 {selectedEdge ? (
@@ -1010,6 +908,9 @@ const StudioWorkspace: React.FC = () => {
                     node={selectedNode}
                     nodes={nodes}
                     edges={edges}
+                    activeComponent={activeComponent}
+                    onComponentMetaChange={handleComponentMetaChange}
+                    onAddComponentProp={handleAddComponentProp}
                     onChange={handleNodeDataChange}
                     onDelete={handleDeleteNode}
                     onDuplicate={handleDuplicateNode}
@@ -1044,6 +945,9 @@ const StudioWorkspace: React.FC = () => {
                   node={selectedNode}
                   nodes={nodes}
                   edges={edges}
+                  activeComponent={activeComponent}
+                  onComponentMetaChange={handleComponentMetaChange}
+                  onAddComponentProp={handleAddComponentProp}
                   onChange={handleNodeDataChange}
                   onDelete={handleDeleteNode}
                   onDuplicate={handleDuplicateNode}

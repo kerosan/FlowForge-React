@@ -98,12 +98,13 @@ describe('component scope layout', () => {
     expect(laidOut.find((node) => node.id === 'state')!.position).toEqual(childPosition);
   });
 
-  test('preserves the movable RENDER entry position during auto-layout', () => {
+  test('auto-layout avoids overlapping content and RENDER nodes', () => {
     const render = makeNode('render', 'componentRender', 940, 48);
     render.draggable = true;
     const markup = makeNode('markup', 'markup', 380, 180);
+    const action = makeNode('action', 'action', 380, 180);
     const laidOut = applyDagreLayout(
-      [render, markup],
+      [render, markup, action],
       [
         {
           id: 'markup-to-render',
@@ -115,10 +116,23 @@ describe('component scope layout', () => {
       ],
     );
 
-    expect(laidOut.find((node) => node.id === render.id)!.position).toEqual({
-      x: 940,
-      y: 48,
-    });
+    const positioned = laidOut.filter((node) => !node.parentId);
+    for (let first = 0; first < positioned.length; first += 1) {
+      for (let second = first + 1; second < positioned.length; second += 1) {
+        const a = positioned[first];
+        const b = positioned[second];
+        const aWidth = a.width ?? 280;
+        const bWidth = b.width ?? 280;
+        const aHeight = a.type === 'componentRender' ? 48 : a.height ?? 230;
+        const bHeight = b.type === 'componentRender' ? 48 : b.height ?? 230;
+        const overlaps =
+          a.position.x < b.position.x + bWidth &&
+          a.position.x + aWidth > b.position.x &&
+          a.position.y < b.position.y + bHeight &&
+          a.position.y + aHeight > b.position.y;
+        expect(overlaps).toBe(false);
+      }
+    }
     expect(laidOut.find((node) => node.id === render.id)!.draggable).toBe(true);
   });
 

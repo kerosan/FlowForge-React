@@ -1,11 +1,24 @@
 import type {
   JsPrimitiveType,
+  EdgeLineStyle,
   PaletteItemMeta,
   PortKind,
   QueueKind,
   StudioNodeData,
   StudioNodeType,
 } from '../types/flow';
+
+export const EDGE_LINE_STYLES: EdgeLineStyle[] = [
+  'straight',
+  'bezier',
+  'step',
+  'smoothstep',
+  'simplebezier',
+];
+
+export function isEdgeLineStyle(value: string): value is EdgeLineStyle {
+  return EDGE_LINE_STYLES.includes(value as EdgeLineStyle);
+}
 
 export const JS_PRIMITIVE_DEFAULTS: Record<JsPrimitiveType, string> = {
   String: "'Hello'",

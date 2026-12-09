@@ -1396,9 +1396,13 @@ export function generateCodeFromGraph(
 
     if (compNode) {
       const flowCtx = { usesAwait: false };
-      const renderFlowNode = nodes.find(
+      const renderFlowNode =
+        nodes.find(
         (node) => node.type === 'renderFlow' && node.parentId === compNode.id,
-      );
+        ) ??
+        nodes.find(
+          (node) => node.type === 'renderFlow' && node.parentId === undefined,
+        );
       const flowStmts = emitFlowFromPort(
         renderFlowNode?.id ?? compNode.id,
         'flow-out',

@@ -4,6 +4,7 @@ import { formatStyleAsText } from '../codegen/generator';
 import { JS_PRIMITIVE_DEFAULTS, nextId } from '../constants/nodeRegistry';
 import type {
   ActionNodeData,
+  ComponentDefinition,
   ComponentInstanceNodeData,
   ComponentNodeData,
   ConditionNodeData,
@@ -34,6 +35,11 @@ interface NodeInspectorProps {
   node: StudioNode | null;
   nodes: StudioNode[];
   edges: StudioEdge[];
+  activeComponent?: ComponentDefinition;
+  onComponentMetaChange: (
+    patch: Partial<Pick<ComponentDefinition, 'name' | 'props' | 'exportDefault'>>,
+  ) => void;
+  onAddComponentProp: () => void;
   onChange: (nodeId: string, patch: Partial<StudioNodeData>) => void;
   onDelete: (nodeId: string) => void;
   onDuplicate: (nodeId: string) => void;
@@ -79,6 +85,9 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
   node,
   nodes,
   edges,
+  activeComponent,
+  onComponentMetaChange,
+  onAddComponentProp,
   onChange,
   onDelete,
   onDuplicate,
@@ -89,9 +98,124 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
 
   if (!node) {
     return (
-      <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-slate-500">
-        <Sliders className="mb-2 h-6 w-6 text-slate-600" />
-        <p>Select any block on the canvas to edit its properties, hooks, styles, or branching rules.</p>
+      <div className="flex h-full flex-col bg-slate-900/90">
+        <div className="border-b border-slate-800 px-3 py-3">
+          <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300">
+            <Sliders className="h-4 w-4 text-slate-500" />
+            Component
+          </div>
+          <p className="text-xs text-slate-500">
+            Select any block on the canvas to edit its properties, hooks, styles, or branching rules.
+          </p>
+        </div>
+        {activeComponent && (
+          <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
+            <div>
+              <label className={labelCls}>Component Name</label>
+              <input
+                aria-label="Component name"
+                className={inputCls}
+                value={activeComponent.name}
+                onChange={(event) =>
+                  onComponentMetaChange({ name: event.target.value })
+                }
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={activeComponent.exportDefault}
+                onChange={(event) =>
+                  onComponentMetaChange({ exportDefault: event.target.checked })
+                }
+              />
+              <span>Default export</span>
+            </label>
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className={labelCls}>
+                  Component Props ({activeComponent.props.length})
+                </span>
+                <button
+                  onClick={onAddComponentProp}
+                  className="rounded bg-indigo-600 px-2 py-1 text-[10px] font-medium text-white hover:bg-indigo-500"
+                >
+                  Add prop
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                {activeComponent.props.map((prop) => (
+                  <div
+                    key={prop.id}
+                    className="grid grid-cols-[1fr_0.7fr_1fr_auto] gap-1"
+                  >
+                    <input
+                      aria-label={`${prop.name} prop name`}
+                      className={`${inputCls} min-w-0 px-1.5`}
+                      value={prop.name}
+                      onChange={(event) =>
+                        onComponentMetaChange({
+                          props: activeComponent.props.map((item) =>
+                            item.id === prop.id
+                              ? { ...item, name: event.target.value }
+                              : item,
+                          ),
+                        })
+                      }
+                      placeholder="name"
+                    />
+                    <input
+                      aria-label={`${prop.name} prop type`}
+                      className={`${inputCls} min-w-0 px-1.5`}
+                      value={prop.type}
+                      onChange={(event) =>
+                        onComponentMetaChange({
+                          props: activeComponent.props.map((item) =>
+                            item.id === prop.id
+                              ? { ...item, type: event.target.value }
+                              : item,
+                          ),
+                        })
+                      }
+                      placeholder="type"
+                    />
+                    <input
+                      aria-label={`${prop.name} default value`}
+                      className={`${inputCls} min-w-0 px-1.5`}
+                      value={prop.defaultValue}
+                      onChange={(event) =>
+                        onComponentMetaChange({
+                          props: activeComponent.props.map((item) =>
+                            item.id === prop.id
+                              ? { ...item, defaultValue: event.target.value }
+                              : item,
+                          ),
+                        })
+                      }
+                      placeholder="default"
+                    />
+                    <button
+                      aria-label={`Remove ${prop.name} prop`}
+                      onClick={() =>
+                        onComponentMetaChange({
+                          props: activeComponent.props.filter(
+                            (item) => item.id !== prop.id,
+                          ),
+                        })
+                      }
+                      className="rounded px-1 text-slate-400 hover:bg-slate-800 hover:text-red-400"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <p className="text-[10px] text-slate-500">
+              Double-click a component block to open its canvas.
+            </p>
+          </div>
+        )}
       </div>
     );
   }

@@ -37,10 +37,10 @@ flowchart LR
 - **Chains & Branching (`if / else` and Ternary `? :`)** — connect `Event Handler` nodes through `Condition` blocks to branch imperative reducer/setter logic or render conditional JSX UI (`? :` / `&&`).
 - **Real-Time Code Generation** — instant multi-file output with toggles for **TypeScript / JavaScript** and **Modular (`store.ts` + `styles.module.css`) / Single File**.
 - **Interactive Live Preview** — transpiles your generated React code in the browser via `sucrase` and mounts a live, clickable component inside an isolated error boundary.
-- **Reusable Component Canvases** — edit root component metadata above the canvas, define typed props, and open child components in separate tabs. Multiple instances share one component definition and generate separate importable files.
+- **Reusable Component Canvases** — edit component name, default export, and typed props in the Inspector sidebar when no block is selected; open child components in separate tabs. Multiple instances share one component definition and generate separate importable files.
 - **Separate Render and Markup** — each canvas has a permanent, draggable `RENDER` entry for its component return value; build nested tags, attributes, text, and expressions inside a dedicated `Markup Tree` block. An unconnected render entry generates `return null;`.
 - **Visual Style Builder** — design styles with flex/grid controls, spacing, radius, and colors, exporting as **Inline `style={{}}`**, **Tailwind utility classes**, or **CSS Modules**.
-- **Auto-Layout & Persistence** — one-click left-to-right hierarchical layout via `@dagrejs/dagre`, JSON graph export/import, and automatic `localStorage` persistence.
+- **Auto-Layout & Persistence** — one-click left-to-right hierarchical layout via `@dagrejs/dagre`, with spacing and overlap checks plus Dagre edge-crossing reduction; JSON graph export/import and automatic `localStorage` persistence.
 
 ---
 
@@ -65,7 +65,7 @@ flowchart LR
 | | `Switch / Case` | Routes flow or JSX through matching `case` values and an optional `default`. |
 | | `List .map()` | Iterates over arrays/state and renders a keyed JSX template per item. |
 | **Component, JSX & Styles** | `Component Instance` | A reusable child-component block with named prop inputs plus object `props`, `children`, `key`, and `ref` pins; double-click it to open that component's dedicated canvas. |
-| | `Root Component Canvas` | The main canvas represents the root component. Edit its name, props, and export mode in the canvas header. |
+| | `Root Component Canvas` | The main canvas represents the root component. Edit its name, props, and export mode in the Inspector sidebar when no block is selected. |
 | | `Markup Tree` | Builds nested HTML tags, attributes, text, and JavaScript expressions. Connect JSX children to any nested tag; toggle to a read-only JSX text view. |
 | | `RENDER` | Permanent, draggable component return entry. Connect JSX here; without an input the component returns `null`. |
 | | `JSX Element` | Builds markup one tag at a time; connect `children` pins to construct a tree. Its event output is on the right at the bottom of the block. |
@@ -80,7 +80,7 @@ flowchart LR
 | Emerald | **JSX Tree** | Builds nested JSX elements (ordered top-to-bottom by canvas Y coordinate), conditional UI, and `.map()` output. |
 | Rose | **Styles** | Attaches `Style` blocks to `JSX Element` nodes. |
 
-Connections default to straight lines; choose Straight, Bezier, Step, Smooth Step, or Simple Bezier in the toolbar. Flow connections are automatically colored by their likely event-loop queue: amber for the main queue, cyan for microtasks, violet for macrotasks, and rose for events. Select a Flow connection to change its queue classification manually; other wire types keep their existing colors.
+Choose Straight, Bezier, Step, Smooth Step, or Simple Bezier from the connection-style selector in the top toolbar; Step and Smooth Step are grouped as orthogonal styles. Auto Layout is also available in the top toolbar. Dagre reduces edge crossings where possible, and a post-layout collision pass separates overlapping nodes. Flow connections are automatically colored by their likely event-loop queue: amber for the main queue, cyan for microtasks, violet for macrotasks, and rose for events. Select a Flow connection to change its queue classification manually; other wire types keep their existing colors.
 
 Each component canvas separates its permanent, draggable `RENDER` return entry from the `START` flow entry. `START` runs connected component-scope code on every render; `RENDER` receives the JSX returned by the component, or generates `return null;` when left unconnected. The root `App` is the canvas itself rather than a node; global-scope code is emitted at module scope and runs when the generated module loads.
 

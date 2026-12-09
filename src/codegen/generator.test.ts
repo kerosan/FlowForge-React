@@ -571,6 +571,40 @@ describe('generateCodeFromGraph', () => {
     ).toBeGreaterThan(0);
   });
 
+  test('runs component-scope code from START in a component project canvas', () => {
+    const app = createEmptyComponent('start-project-app', 'StartProjectApp');
+    const start = app.nodes.find((node) => node.type === 'renderFlow')!;
+    const code = makeNode('project-custom-code', 'jsCode');
+    code.data = {
+      ...(code.data as JsCodeNodeData),
+      label: 'Custom Code',
+      code: 'alert(111);',
+      scope: 'component',
+    };
+    app.nodes.push(code);
+    app.edges.push({
+      id: 'start-to-custom-code',
+      source: start.id,
+      sourceHandle: 'flow-out',
+      target: code.id,
+      targetHandle: 'trigger-in',
+      data: { portKind: 'flow' },
+    });
+
+    const result = generateCodeFromProject(
+      { version: 2, rootComponentId: app.id, components: [app] },
+      { language: 'typescript', modularStore: false },
+    );
+    const appFile = result.files.find(
+      (file) => file.filename === 'StartProjectApp.tsx',
+    )!;
+
+    expect(appFile.content).toContain('alert(111);');
+    expect(
+      transform(appFile.content, { transforms: ['typescript', 'jsx', 'imports'] }).code.length,
+    ).toBeGreaterThan(0);
+  });
+
   test('generates nested Markup trees through the movable RENDER entry', () => {
     const app = createEmptyComponent('markup-app', 'MarkupApp');
     const markup = app.nodes.find((node) => node.type === 'markup')!;

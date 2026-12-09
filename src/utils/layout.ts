@@ -5,6 +5,7 @@ import type {
   JsCodeNodeData,
   JsFunctionNodeData,
   JsPromiseNodeData,
+  MarkupElement,
   JsVarNodeData,
   QueueKind,
   StudioEdge,
@@ -23,6 +24,91 @@ const DEFAULT_COMPONENT_SCOPE_HEIGHT = 700;
 const COMPONENT_SCOPE_PADDING_X = 48;
 const COMPONENT_SCOPE_PADDING_TOP = 150;
 const COMPONENT_SCOPE_PADDING_BOTTOM = 48;
+const LAYOUT_NODE_GAP_X = 110;
+const LAYOUT_NODE_GAP_Y = 76;
+
+function markupElementCount(element: MarkupElement): number {
+  return (
+    1 +
+    element.children.reduce((count, child) => count + markupElementCount(child), 0)
+  );
+}
+
+function getLayoutSize(node: StudioNode): { width: number; height: number } {
+  const width =
+    node.type === 'component'
+      ? (node.data as ComponentNodeData).scopeWidth ?? node.width ?? 280
+      : node.width ?? 280;
+  let height = node.height ?? 190;
+  if (node.type === 'renderFlow' || node.type === 'componentRender') {
+    height = node.height ?? 48;
+  } else if (node.type === 'eventHandler') {
+    height = node.height ?? 160;
+  } else if (node.type === 'condition') {
+    height = node.height ?? 210;
+  } else if (node.type === 'jsxElement') {
+    height = node.height ?? 230;
+  } else if (node.type === 'switchBlock') {
+    const data = node.data as { cases?: unknown[] };
+    height = node.height ?? 170 + (data.cases?.length ?? 0) * 24;
+  } else if (node.type === 'markup') {
+    const root = (node.data as { root?: MarkupElement }).root;
+    height = node.height ?? (root ? 150 + markupElementCount(root) * 28 : 220);
+  }
+  return { width, height };
+}
+
+function preventNodeOverlaps(
+  nodes: StudioNode[],
+  direction: 'LR' | 'TB',
+): StudioNode[] {
+  const movableNodes = nodes.filter((node) => !node.parentId);
+  const placed: StudioNode[] = [];
+  const ordered = [...movableNodes].sort((a, b) =>
+    direction === 'LR'
+      ? a.position.x - b.position.x || a.position.y - b.position.y
+      : a.position.y - b.position.y || a.position.x - b.position.x,
+  );
+
+  for (const original of ordered) {
+    const size = getLayoutSize(original);
+    let node = original;
+    let attempts = 0;
+    while (attempts < movableNodes.length * 2) {
+      const position = node.position;
+      const overlap = placed.find((other) => {
+        const otherSize = getLayoutSize(other);
+        return (
+          position.x < other.position.x + otherSize.width + LAYOUT_NODE_GAP_X &&
+          position.x + size.width + LAYOUT_NODE_GAP_X > other.position.x &&
+          position.y < other.position.y + otherSize.height + LAYOUT_NODE_GAP_Y &&
+          position.y + size.height + LAYOUT_NODE_GAP_Y > other.position.y
+        );
+      });
+      if (!overlap) break;
+
+      const overlapSize = getLayoutSize(overlap);
+      node = {
+        ...node,
+        position:
+          direction === 'LR'
+            ? {
+                ...node.position,
+                y: overlap.position.y + overlapSize.height + LAYOUT_NODE_GAP_Y,
+              }
+            : {
+                ...node.position,
+                x: overlap.position.x + overlapSize.width + LAYOUT_NODE_GAP_X,
+              },
+      };
+      attempts += 1;
+    }
+    placed.push(node);
+  }
+
+  const placedById = new Map(placed.map((node) => [node.id, node]));
+  return nodes.map((node) => (node.parentId ? node : placedById.get(node.id) ?? node));
+}
 
 export function isComponentScopedNode(node: StudioNode): boolean {
   if (node.type === 'component' || node.type === 'store') return false;
@@ -268,40 +354,44 @@ export function applyDagreLayout(
   g.setDefaultEdgeLabel(() => ({}));
   g.setGraph({
     rankdir: direction,
-    nodesep: 48,
-    ranksep: 90,
+    nodesep: 76,
+    ranksep: 140,
     marginx: 30,
     marginy: 30,
+    ranker: 'network-simplex',
   });
 
   nodes.filter((node) => !node.parentId).forEach((node) => {
-    const data =
-      node.type === 'component' ? (node.data as ComponentNodeData) : undefined;
+    const { width, height } = getLayoutSize(node);
     g.setNode(node.id, {
-      width: data?.scopeWidth ?? node.width ?? 250,
-      height: data?.scopeHeight ?? node.height ?? 140,
+      width,
+      height,
     });
   });
 
+  const layoutEdges = new Set<string>();
   edges.forEach((edge) => {
     const source = rootId(edge.source);
     const target = rootId(edge.target);
-    if (source !== target && g.hasNode(source) && g.hasNode(target)) {
+    const key = `${source}\u0000${target}`;
+    if (
+      source !== target &&
+      g.hasNode(source) &&
+      g.hasNode(target) &&
+      !layoutEdges.has(key)
+    ) {
+      layoutEdges.add(key);
       g.setEdge(source, target);
     }
   });
 
   dagre.layout(g);
 
-  return nodes.map((node) => {
+  const laidOutNodes = nodes.map((node) => {
     if (node.parentId) return node;
-    if (node.type === 'componentRender') return node;
     const pos = g.node(node.id);
     if (!pos) return node;
-    const data =
-      node.type === 'component' ? (node.data as ComponentNodeData) : undefined;
-    const width = data?.scopeWidth ?? node.width ?? 250;
-    const height = data?.scopeHeight ?? node.height ?? 140;
+    const { width, height } = getLayoutSize(node);
     return {
       ...node,
       position: {
@@ -310,6 +400,7 @@ export function applyDagreLayout(
       },
     };
   });
+  return preventNodeOverlaps(laidOutNodes, direction);
 }
 
 export function inferQueueKind(edge: StudioEdge, nodes: StudioNode[]): QueueKind {
