@@ -1,7 +1,18 @@
 import { describe, expect, test } from 'bun:test';
 import { transform } from 'sucrase';
+import { createDefaultNodeData } from '../constants/nodeRegistry';
 import { STUDIO_TEMPLATES } from '../constants/templates';
+import type { JsFunctionNodeData, StudioNode, StudioNodeType } from '../types/flow';
 import { generateCodeFromGraph } from './generator';
+
+function makeNode(id: string, type: StudioNodeType): StudioNode {
+  return {
+    id,
+    type,
+    position: { x: 0, y: 0 },
+    data: createDefaultNodeData(type),
+  };
+}
 
 describe('generateCodeFromGraph', () => {
   test('generates valid modular TypeScript & compiles with Sucrase for all templates', () => {
@@ -62,5 +73,45 @@ describe('generateCodeFromGraph', () => {
     expect(appFile!.content).toContain('useEffect(');
     expect(appFile!.content).toContain('items.map((item, idx) => (');
     expect(appFile!.content).toContain('{items.length > 0 ? (');
+  });
+
+  test('generates JavaScript primitives, generators, async helpers, custom hooks, and switch JSX', () => {
+    const iifeNode = makeNode('iife', 'jsFunction');
+    iifeNode.data = {
+      ...(iifeNode.data as JsFunctionNodeData),
+      fnKind: 'iife',
+      params: '',
+      assignResultTo: 'immediateValue',
+      bodyCode: 'return 7;',
+    };
+    const nodes = [
+      makeNode('app', 'component'),
+      makeNode('custom-hook', 'customHook'),
+      makeNode('js-var', 'jsVar'),
+      makeNode('js-function', 'jsFunction'),
+      iifeNode,
+      makeNode('js-promise', 'jsPromise'),
+      makeNode('switch', 'switchBlock'),
+    ];
+    const result = generateCodeFromGraph(nodes, [], {
+      language: 'typescript',
+      modularStore: false,
+    });
+    const appFile = result.files.find((f) => f.filename === 'App.tsx');
+
+    expect(appFile).toBeDefined();
+    expect(appFile!.content).toContain('const dataMap = new Map');
+    expect(appFile!.content).toContain('function* idGenerator');
+    expect(appFile!.content).toContain('yield id++');
+    expect(appFile!.content).toContain('const runResult = async () =>');
+    expect(appFile!.content).toContain('const immediateValue = (() => {');
+    expect(appFile!.content).toContain('})();');
+    expect(appFile!.content).toContain('function useToggle(initialValue = false)');
+    expect(appFile!.content).toContain('switch (status)');
+
+    const compiled = transform(appFile!.content, {
+      transforms: ['typescript', 'jsx', 'imports'],
+    });
+    expect(compiled.code.length).toBeGreaterThan(0);
   });
 });

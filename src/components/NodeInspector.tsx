@@ -1,18 +1,24 @@
 import React from 'react';
 import { Copy, Plus, Sliders, Trash2, X } from 'lucide-react';
-import { nextId } from '../constants/nodeRegistry';
+import { JS_PRIMITIVE_DEFAULTS, nextId } from '../constants/nodeRegistry';
 import type {
   ActionNodeData,
   ComponentNodeData,
   ConditionNodeData,
+  CustomHookNodeData,
   EventHandlerNodeData,
   HookNodeData,
+  JsFunctionNodeData,
+  JsPrimitiveType,
+  JsPromiseNodeData,
+  JsVarNodeData,
   JsxElementNodeData,
   ListMapNodeData,
   StoreNodeData,
   StudioNode,
   StudioNodeData,
   StyleNodeData,
+  SwitchNodeData,
   UseEffectNodeData,
   UseStateNodeData,
 } from '../types/flow';
@@ -517,6 +523,306 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
           );
         })()}
 
+        {/* CUSTOM HOOK */}
+        {node.type === 'customHook' && (() => {
+          const d = node.data as CustomHookNodeData;
+          return (
+            <>
+              <div>
+                <label className={labelCls}>Hook Name</label>
+                <input
+                  className={`${inputCls} font-mono`}
+                  value={d.hookName}
+                  onChange={(e) => update({ hookName: e.target.value, label: e.target.value })}
+                  placeholder="useToggle"
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Parameters</label>
+                <input
+                  className={`${inputCls} font-mono`}
+                  value={d.params}
+                  onChange={(e) => update({ params: e.target.value })}
+                  placeholder="initialValue = false"
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Hook Body</label>
+                <textarea
+                  rows={6}
+                  className={`${inputCls} font-mono`}
+                  value={d.bodyCode}
+                  onChange={(e) => update({ bodyCode: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Return Expression</label>
+                <input
+                  className={`${inputCls} font-mono`}
+                  value={d.returnExpr}
+                  onChange={(e) => update({ returnExpr: e.target.value })}
+                  placeholder="[value, setValue]"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={d.exportHook}
+                  onChange={(e) => update({ exportHook: e.target.checked })}
+                />
+                <span>Export hook definition</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={d.includeCallInComponent}
+                  onChange={(e) => update({ includeCallInComponent: e.target.checked })}
+                />
+                <span>Call hook in component</span>
+              </label>
+              {d.includeCallInComponent && (
+                <>
+                  <div>
+                    <label className={labelCls}>Call Arguments</label>
+                    <input
+                      className={`${inputCls} font-mono`}
+                      value={d.callArgs}
+                      onChange={(e) => update({ callArgs: e.target.value })}
+                      placeholder="false"
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Destructure Result</label>
+                    <input
+                      className={`${inputCls} font-mono`}
+                      value={d.destructureReturn}
+                      onChange={(e) => update({ destructureReturn: e.target.value })}
+                      placeholder="[value, setValue]"
+                    />
+                  </div>
+                </>
+              )}
+            </>
+          );
+        })()}
+
+        {/* JAVASCRIPT VARIABLE */}
+        {node.type === 'jsVar' && (() => {
+          const d = node.data as JsVarNodeData;
+          return (
+            <>
+              <div>
+                <label className={labelCls}>Declaration</label>
+                <select
+                  className={inputCls}
+                  value={d.declarationKind}
+                  onChange={(e) =>
+                    update({ declarationKind: e.target.value as JsVarNodeData['declarationKind'] })
+                  }
+                >
+                  <option value="const">const</option>
+                  <option value="let">let</option>
+                  <option value="var">var</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Variable Name</label>
+                <input
+                  className={`${inputCls} font-mono`}
+                  value={d.varName}
+                  onChange={(e) => update({ varName: e.target.value, label: `${d.declarationKind} ${e.target.value}` })}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Value Type / Constructor</label>
+                <select
+                  className={inputCls}
+                  value={d.valueType}
+                  onChange={(e) => {
+                    const valueType = e.target.value as JsPrimitiveType;
+                    update({
+                      valueType,
+                      rawValue: JS_PRIMITIVE_DEFAULTS[valueType],
+                      label: `${d.declarationKind} ${d.varName}`,
+                    });
+                  }}
+                >
+                  {(Object.keys(JS_PRIMITIVE_DEFAULTS) as JsPrimitiveType[]).map((valueType) => (
+                    <option key={valueType} value={valueType}>{valueType}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Initializer Expression</label>
+                <textarea
+                  rows={3}
+                  className={`${inputCls} font-mono`}
+                  value={d.rawValue}
+                  onChange={(e) => update({ rawValue: e.target.value })}
+                  placeholder="Write a JavaScript expression"
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Scope</label>
+                <select
+                  className={inputCls}
+                  value={d.scope}
+                  onChange={(e) => update({ scope: e.target.value as JsVarNodeData['scope'] })}
+                >
+                  <option value="component">Component (per render)</option>
+                  <option value="module">Module (outside component)</option>
+                </select>
+              </div>
+            </>
+          );
+        })()}
+
+        {/* JAVASCRIPT FUNCTION */}
+        {node.type === 'jsFunction' && (() => {
+          const d = node.data as JsFunctionNodeData;
+          return (
+            <>
+              <div>
+                <label className={labelCls}>Function Kind</label>
+                <select
+                  className={inputCls}
+                  value={d.fnKind}
+                  onChange={(e) => {
+                    const fnKind = e.target.value as JsFunctionNodeData['fnKind'];
+                    update({ fnKind, ...(fnKind === 'iife' ? { params: '' } : {}) });
+                  }}
+                >
+                  <option value="arrow">Arrow function</option>
+                  <option value="function">Function</option>
+                  <option value="iife">IIFE (run immediately)</option>
+                  <option value="async">Async function</option>
+                  <option value="generator">Generator function*</option>
+                  <option value="asyncGenerator">Async generator function*</option>
+                </select>
+              </div>
+              {d.fnKind !== 'iife' && (
+                <div>
+                  <label className={labelCls}>Function Name</label>
+                  <input
+                    className={`${inputCls} font-mono`}
+                    value={d.fnName}
+                    onChange={(e) => update({ fnName: e.target.value, label: e.target.value })}
+                  />
+                </div>
+              )}
+              {d.fnKind === 'iife' && (
+                <div>
+                  <label className={labelCls}>Store Result In (optional)</label>
+                  <input
+                    className={`${inputCls} font-mono`}
+                    value={d.assignResultTo}
+                    onChange={(e) => update({ assignResultTo: e.target.value })}
+                    placeholder="result"
+                  />
+                </div>
+              )}
+              {d.fnKind !== 'iife' && (
+                <div>
+                  <label className={labelCls}>Parameters</label>
+                  <input
+                    className={`${inputCls} font-mono`}
+                    value={d.params}
+                    onChange={(e) => update({ params: e.target.value })}
+                    placeholder="value"
+                  />
+                </div>
+              )}
+              <div>
+                <label className={labelCls}>Return Type (TypeScript)</label>
+                <input
+                  className={`${inputCls} font-mono`}
+                  value={d.returnType}
+                  onChange={(e) => update({ returnType: e.target.value })}
+                  placeholder="string"
+                />
+              </div>
+              <div>
+                <label className={labelCls}>
+                  {d.fnKind.includes('generator') || d.fnKind === 'generator' ? 'Function Body (use yield)' : 'Function Body'}
+                </label>
+                <textarea
+                  rows={7}
+                  className={`${inputCls} font-mono`}
+                  value={d.bodyCode}
+                  onChange={(e) => update({ bodyCode: e.target.value })}
+                  placeholder={d.fnKind.includes('generator') || d.fnKind === 'generator' ? 'yield value;\nreturn;' : 'return value;'}
+                />
+              </div>
+            </>
+          );
+        })()}
+
+        {/* PROMISE / ASYNC */}
+        {node.type === 'jsPromise' && (() => {
+          const d = node.data as JsPromiseNodeData;
+          return (
+            <>
+              <div>
+                <label className={labelCls}>Async Pattern</label>
+                <select
+                  className={inputCls}
+                  value={d.mode}
+                  onChange={(e) => update({ mode: e.target.value as JsPromiseNodeData['mode'] })}
+                >
+                  <option value="asyncAwait">async / await + try/catch</option>
+                  <option value="promiseChain">Promise .then() / .catch()</option>
+                  <option value="promiseAll">Promise.all()</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Result Variable</label>
+                <input
+                  className={`${inputCls} font-mono`}
+                  value={d.varName}
+                  onChange={(e) => update({ varName: e.target.value, label: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Promise Expression</label>
+                <textarea
+                  rows={3}
+                  className={`${inputCls} font-mono`}
+                  value={d.asyncExpr}
+                  onChange={(e) => update({ asyncExpr: e.target.value })}
+                  placeholder="fetch('/api/items')"
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Resolve Body</label>
+                <textarea
+                  rows={3}
+                  className={`${inputCls} font-mono`}
+                  value={d.thenCode}
+                  onChange={(e) => update({ thenCode: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Reject Body</label>
+                <textarea
+                  rows={2}
+                  className={`${inputCls} font-mono`}
+                  value={d.catchCode}
+                  onChange={(e) => update({ catchCode: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Finally Body (optional)</label>
+                <textarea
+                  rows={2}
+                  className={`${inputCls} font-mono`}
+                  value={d.finallyCode}
+                  onChange={(e) => update({ finallyCode: e.target.value })}
+                />
+              </div>
+            </>
+          );
+        })()}
+
         {/* EVENT HANDLER */}
         {node.type === 'eventHandler' && (() => {
           const d = node.data as EventHandlerNodeData;
@@ -668,6 +974,80 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                   )}
                 </>
               )}
+            </>
+          );
+        })()}
+
+        {/* SWITCH */}
+        {node.type === 'switchBlock' && (() => {
+          const d = node.data as SwitchNodeData;
+          return (
+            <>
+              <div>
+                <label className={labelCls}>Switch Mode</label>
+                <select
+                  className={inputCls}
+                  value={d.mode}
+                  onChange={(e) => update({ mode: e.target.value as SwitchNodeData['mode'] })}
+                >
+                  <option value="flow">Flow branches (switch statement)</option>
+                  <option value="jsx">JSX branches (render case)</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Discriminant Expression</label>
+                <input
+                  className={`${inputCls} font-mono`}
+                  value={d.discriminant}
+                  onChange={(e) => update({ discriminant: e.target.value, label: `switch (${e.target.value})` })}
+                  placeholder="status"
+                />
+              </div>
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className={labelCls}>Cases</span>
+                  <button
+                    onClick={() => update({
+                      cases: [...d.cases, { id: nextId('sw'), matchValue: "'case'" }],
+                    })}
+                    className="flex items-center gap-1 rounded bg-slate-800 px-2 py-0.5 text-[10px] text-orange-300 hover:bg-slate-700"
+                  >
+                    <Plus className="h-3 w-3" /> Case
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {d.cases.map((item, idx) => (
+                    <div key={item.id} className="flex gap-1">
+                      <input
+                        className={`${inputCls} font-mono`}
+                        aria-label={`Case ${idx + 1} match value`}
+                        value={item.matchValue}
+                        onChange={(e) => {
+                          const cases = [...d.cases];
+                          cases[idx] = { ...item, matchValue: e.target.value };
+                          update({ cases });
+                        }}
+                        placeholder="'ready'"
+                      />
+                      <button
+                        onClick={() => update({ cases: d.cases.filter((c) => c.id !== item.id) })}
+                        title="Remove case"
+                        className="rounded px-1.5 text-slate-500 hover:bg-slate-800 hover:text-rose-400"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={d.includeDefault}
+                  onChange={(e) => update({ includeDefault: e.target.checked })}
+                />
+                <span>Include default branch</span>
+              </label>
             </>
           );
         })()}

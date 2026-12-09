@@ -1,9 +1,27 @@
 import type {
+  JsPrimitiveType,
   PaletteItemMeta,
   PortKind,
   StudioNodeData,
   StudioNodeType,
 } from '../types/flow';
+
+export const JS_PRIMITIVE_DEFAULTS: Record<JsPrimitiveType, string> = {
+  String: "'Hello'",
+  Number: '42',
+  Boolean: 'true',
+  Date: 'new Date()',
+  Map: "new Map([['key', 'value']])",
+  Set: 'new Set([1, 2, 3])',
+  Array: "['a', 'b', 'c']",
+  Object: "{ id: 1, name: 'Item' }",
+  RegExp: '/^[a-z]+$/i',
+  Symbol: "Symbol('id')",
+  BigInt: '9007199254740991n',
+  null: 'null',
+  undefined: 'undefined',
+  custom: 'null',
+};
 
 export const PORT_COLORS: Record<PortKind, string> = {
   state: '#818cf8', // indigo-400
@@ -62,6 +80,39 @@ export const PALETTE_ITEMS: PaletteItemMeta[] = [
     accent: 'purple',
     badge: 'HOOK',
   },
+  {
+    type: 'customHook',
+    category: 'hooks',
+    title: 'Custom Hook (useXxx)',
+    subtitle: 'Reusable custom hook + call',
+    accent: 'cyan',
+    badge: 'CUSTOM',
+  },
+  // JavaScript Primitives & Async
+  {
+    type: 'jsVar',
+    category: 'js',
+    title: 'JS Variable / Primitive',
+    subtitle: 'const/let/var, Date, Map, Set...',
+    accent: 'yellow',
+    badge: 'JS VAR',
+  },
+  {
+    type: 'jsFunction',
+    category: 'js',
+    title: 'Function / IIFE / Generator*',
+    subtitle: 'fn, arrow, IIFE, function* + yield',
+    accent: 'lime',
+    badge: 'FN*',
+  },
+  {
+    type: 'jsPromise',
+    category: 'js',
+    title: 'Promise / async-await',
+    subtitle: 'Async chain, try/catch, Promise.all',
+    accent: 'cyan',
+    badge: 'ASYNC',
+  },
   // Logic & Branching
   {
     type: 'eventHandler',
@@ -78,6 +129,14 @@ export const PALETTE_ITEMS: PaletteItemMeta[] = [
     subtitle: 'True / False branching logic',
     accent: 'orange',
     badge: 'BRANCH',
+  },
+  {
+    type: 'switchBlock',
+    category: 'logic',
+    title: 'Switch / Case',
+    subtitle: 'Multi-branch switch (Flow / JSX)',
+    accent: 'orange',
+    badge: 'SWITCH',
   },
   {
     type: 'listMap',
@@ -132,6 +191,7 @@ export function inferPortKindFromHandle(handleId?: string | null): PortKind {
     handleId.includes('dispatch') ||
     handleId.includes('set-in') ||
     handleId.includes('bind') ||
+    handleId.includes('case-') ||
     handleId.includes('true-flow') ||
     handleId.includes('false-flow')
   ) {
@@ -196,6 +256,60 @@ export function createDefaultNodeData(type: StudioNodeType): StudioNodeData {
         expression: 'count * 2',
         deps: 'count',
         tsType: 'number',
+      };
+    case 'customHook':
+      return {
+        label: 'useToggle',
+        hookName: 'useToggle',
+        params: 'initialValue = false',
+        callArgs: 'false',
+        destructureReturn: '[isOpen, toggleOpen]',
+        bodyCode:
+          'const [value, setValue] = useState(initialValue);\nconst toggle = useCallback(() => setValue((v) => !v), []);',
+        returnExpr: '[value, toggle] as const',
+        exportHook: true,
+        includeCallInComponent: true,
+      };
+    case 'jsVar':
+      return {
+        label: 'const dataMap',
+        declarationKind: 'const',
+        varName: 'dataMap',
+        valueType: 'Map',
+        rawValue: JS_PRIMITIVE_DEFAULTS.Map,
+        scope: 'component',
+      };
+    case 'jsFunction':
+      return {
+        label: 'idGenerator*',
+        fnKind: 'generator',
+        fnName: 'idGenerator',
+        params: 'start = 1',
+        bodyCode: 'let id = start;\nwhile (true) {\n  yield id++;\n}',
+        returnType: '',
+        assignResultTo: '',
+      };
+    case 'jsPromise':
+      return {
+        label: 'fetchItems',
+        mode: 'asyncAwait',
+        varName: 'result',
+        asyncExpr:
+          "new Promise((resolve) => setTimeout(() => resolve('Loaded!'), 400))",
+        thenCode: 'console.log(result);',
+        catchCode: 'console.error(err);',
+        finallyCode: '',
+      };
+    case 'switchBlock':
+      return {
+        label: 'switch (status)',
+        mode: 'jsx',
+        discriminant: 'status',
+        cases: [
+          { id: nextId('sw'), matchValue: "'loading'" },
+          { id: nextId('sw'), matchValue: "'ready'" },
+        ],
+        includeDefault: true,
       };
     case 'eventHandler':
       return {

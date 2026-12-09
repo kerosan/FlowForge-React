@@ -2,15 +2,20 @@ import React, { useState } from 'react';
 import {
   Box,
   Braces,
+  Clock,
   Code2,
   Cpu,
   Database,
+  FileCode2,
+  FunctionSquare,
   GitBranch,
+  GitFork,
   Palette,
   Plus,
   Repeat,
   Search,
   Sparkles,
+  Wrench,
   Zap,
 } from 'lucide-react';
 import { PALETTE_ITEMS, PORT_COLORS, PORT_LABELS } from '../constants/nodeRegistry';
@@ -22,8 +27,9 @@ interface NodePaletteProps {
 
 const CATEGORY_TITLES: Record<PaletteItemMeta['category'], string> = {
   state: 'Store & Reducers',
-  hooks: 'React Hooks (Low-level)',
-  logic: 'Chains & Branching',
+  hooks: 'React Hooks & Custom Hooks',
+  js: 'JavaScript (Primitives & Async)',
+  logic: 'Chains, Switch & Branching',
   ui: 'Component, JSX & Styles',
 };
 
@@ -33,8 +39,13 @@ const NODE_ICONS: Record<StudioNodeType, React.ReactNode> = {
   useState: <Braces className="h-4 w-4 text-sky-400" />,
   useEffect: <Sparkles className="h-4 w-4 text-violet-400" />,
   hook: <Cpu className="h-4 w-4 text-purple-400" />,
+  customHook: <Wrench className="h-4 w-4 text-cyan-400" />,
+  jsVar: <FileCode2 className="h-4 w-4 text-yellow-400" />,
+  jsFunction: <FunctionSquare className="h-4 w-4 text-lime-400" />,
+  jsPromise: <Clock className="h-4 w-4 text-cyan-400" />,
   eventHandler: <Zap className="h-4 w-4 text-amber-400" />,
   condition: <GitBranch className="h-4 w-4 text-orange-400" />,
+  switchBlock: <GitFork className="h-4 w-4 text-orange-400" />,
   listMap: <Repeat className="h-4 w-4 text-teal-400" />,
   component: <Box className="h-4 w-4 text-emerald-400" />,
   jsxElement: <Code2 className="h-4 w-4 text-emerald-400" />,
@@ -51,7 +62,7 @@ export const NodePalette: React.FC<NodePaletteProps> = ({ onAddNode }) => {
       item.badge.toLowerCase().includes(query.toLowerCase()),
   );
 
-  const categories: PaletteItemMeta['category'][] = ['state', 'hooks', 'logic', 'ui'];
+  const categories: PaletteItemMeta['category'][] = ['state', 'hooks', 'js', 'logic', 'ui'];
 
   const handleDragStart = (event: React.DragEvent, nodeType: StudioNodeType) => {
     event.dataTransfer.setData('application/reactflow', nodeType);

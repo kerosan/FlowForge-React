@@ -3,14 +3,19 @@ import { useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import {
   Box,
   Braces,
+  Clock,
   Code2,
   Cpu,
   Database,
+  FileCode2,
+  FunctionSquare,
   GitBranch,
+  GitFork,
   Layers,
   Palette,
   Repeat,
   Sparkles,
+  Wrench,
   Zap,
 } from 'lucide-react';
 import { BaseNodeCard, type HandleDef } from './BaseNodeCard';
@@ -18,12 +23,17 @@ import type {
   ActionNodeData,
   ComponentNodeData,
   ConditionNodeData,
+  CustomHookNodeData,
   EventHandlerNodeData,
   HookNodeData,
+  JsFunctionNodeData,
+  JsPromiseNodeData,
+  JsVarNodeData,
   JsxElementNodeData,
   ListMapNodeData,
   StoreNodeData,
   StyleNodeData,
+  SwitchNodeData,
   UseEffectNodeData,
   UseStateNodeData,
 } from '../../types/flow';
@@ -344,6 +354,181 @@ export const JsxElementNode: React.FC<NodeProps> = ({ data, selected }) => {
   );
 };
 
+export const CustomHookNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as CustomHookNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={`${d.hookName || 'useCustom'}(${d.params ? '...' : ''})`}
+      badge="CUSTOM HOOK"
+      accentColor="#22d3ee"
+      icon={<Wrench className="h-3.5 w-3.5" />}
+      inputs={[{ id: 'deps-in', label: 'inputs', kind: 'state' }]}
+      outputs={[
+        { id: 'return-out', label: d.destructureReturn || 'result', kind: 'state' },
+        { id: 'action-out', label: 'callback ->', kind: 'flow' },
+      ]}
+    >
+      <div className="space-y-0.5 font-mono text-[10px]">
+        <div className="truncate text-cyan-300">
+          {d.includeCallInComponent ? `const ${d.destructureReturn} = ${d.hookName}(${d.callArgs})` : 'definition only'}
+        </div>
+        <div className="truncate text-slate-400">return {d.returnExpr}</div>
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const JsVarNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as JsVarNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={`${d.declarationKind} ${d.varName || 'val'}`}
+      badge={d.valueType.toUpperCase()}
+      accentColor="#facc15"
+      icon={<FileCode2 className="h-3.5 w-3.5" />}
+      inputs={[{ id: 'init-in', label: 'init expr', kind: 'state' }]}
+      outputs={[{ id: 'value-out', label: d.varName || 'value', kind: 'state' }]}
+    >
+      <div className="space-y-0.5 font-mono text-[10px]">
+        <div className="truncate text-yellow-200">= {d.rawValue}</div>
+        <div className="text-[9px] text-slate-400">scope: {d.scope}</div>
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const JsFunctionNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as JsFunctionNodeData;
+  const badgeMap: Record<JsFunctionNodeData['fnKind'], string> = {
+    arrow: 'ARROW =>',
+    function: 'FN',
+    iife: 'IIFE ()',
+    async: 'ASYNC',
+    generator: 'GEN *',
+    asyncGenerator: 'ASYNC *',
+  };
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={
+        d.fnKind === 'iife'
+          ? d.assignResultTo
+            ? `${d.assignResultTo} = (() => ...)()`
+            : '(() => ...)()'
+          : `${d.fnKind.includes('generator') || d.fnKind === 'generator' ? 'function* ' : ''}${d.fnName || 'fn'}(${d.params})`
+      }
+      badge={badgeMap[d.fnKind]}
+      accentColor="#a3e635"
+      icon={<FunctionSquare className="h-3.5 w-3.5" />}
+      inputs={[
+        { id: 'arg-in', label: 'arg', kind: 'state' },
+        { id: 'trigger-in', label: 'call', kind: 'flow' },
+      ]}
+      outputs={[
+        {
+          id: 'result-out',
+          label: d.assignResultTo || d.fnName || 'fn/res',
+          kind: 'state',
+        },
+        { id: 'flow-out', label: 'then ->', kind: 'flow' },
+      ]}
+    >
+      <div className="truncate font-mono text-[10px] text-lime-200">
+        {d.bodyCode.split('\n')[0] || '// function body'}
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const JsPromiseNode: React.FC<NodeProps> = ({ data, selected }) => {
+  const d = data as JsPromiseNodeData;
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={d.label || 'Promise / Async'}
+      badge={
+        d.mode === 'asyncAwait'
+          ? 'ASYNC/AWAIT'
+          : d.mode === 'promiseAll'
+            ? 'PROMISE.ALL'
+            : '.THEN()'
+      }
+      accentColor="#22d3ee"
+      icon={<Clock className="h-3.5 w-3.5" />}
+      inputs={[
+        { id: 'input-in', label: 'input', kind: 'state' },
+        { id: 'trigger-in', label: 'run', kind: 'flow' },
+      ]}
+      outputs={[
+        { id: 'resolved-out', label: d.varName || 'result', kind: 'state' },
+        { id: 'then-flow', label: 'on resolve ->', kind: 'flow' },
+        { id: 'catch-flow', label: 'on reject ->', kind: 'flow' },
+      ]}
+    >
+      <div className="truncate font-mono text-[10px] text-cyan-200">
+        {d.asyncExpr}
+      </div>
+    </BaseNodeCard>
+  );
+};
+
+export const SwitchBlockNode: React.FC<NodeProps> = ({ id, data, selected }) => {
+  const d = data as SwitchNodeData;
+  const updateInternals = useUpdateNodeInternals();
+  const caseSig = d.cases.map((c) => `${c.id}:${c.matchValue}`).join('|');
+
+  useEffect(() => {
+    updateInternals(id);
+  }, [id, d.mode, d.includeDefault, caseSig, updateInternals]);
+
+  const inputs: HandleDef[] =
+    d.mode === 'jsx'
+      ? [
+          { id: 'value-in', label: `switch (${d.discriminant || '?'})`, kind: 'state' },
+          ...d.cases.map((c) => ({
+            id: `case-jsx-${c.id}`,
+            label: `case ${c.matchValue}`,
+            kind: 'jsx' as const,
+          })),
+          ...(d.includeDefault ? [{ id: 'default-jsx', label: 'default', kind: 'jsx' as const }] : []),
+        ]
+      : [
+          { id: 'value-in', label: `switch (${d.discriminant || '?'})`, kind: 'state' },
+          { id: 'flow-in', label: 'trigger', kind: 'flow' },
+        ];
+
+  const outputs: HandleDef[] =
+    d.mode === 'jsx'
+      ? [{ id: 'jsx-out', label: 'switch JSX', kind: 'jsx' }]
+      : [
+          ...d.cases.map((c) => ({
+            id: `case-${c.id}`,
+            label: `case ${c.matchValue}`,
+            kind: 'flow' as const,
+          })),
+          ...(d.includeDefault ? [{ id: 'default-flow', label: 'default ->', kind: 'flow' as const }] : []),
+        ];
+
+  return (
+    <BaseNodeCard
+      selected={selected}
+      title={`switch (${d.discriminant || 'expr'})`}
+      badge={d.mode === 'jsx' ? 'SWITCH JSX' : 'SWITCH FLOW'}
+      accentColor="#fb923c"
+      icon={<GitFork className="h-3.5 w-3.5" />}
+      inputs={inputs}
+      outputs={outputs}
+    >
+      <div className="text-[10px] text-orange-200">
+        {d.cases.length} {d.cases.length === 1 ? 'case' : 'cases'}
+        {d.includeDefault ? ' + default' : ''}
+      </div>
+    </BaseNodeCard>
+  );
+};
+
 export const STUDIO_NODE_TYPES = {
   component: ComponentNode,
   store: StoreNode,
@@ -351,8 +536,13 @@ export const STUDIO_NODE_TYPES = {
   useState: UseStateNode,
   useEffect: UseEffectNode,
   hook: HookNode,
+  customHook: CustomHookNode,
+  jsVar: JsVarNode,
+  jsFunction: JsFunctionNode,
+  jsPromise: JsPromiseNode,
   eventHandler: EventHandlerNode,
   condition: ConditionNode,
+  switchBlock: SwitchBlockNode,
   listMap: ListMapNode,
   style: StyleNode,
   jsxElement: JsxElementNode,

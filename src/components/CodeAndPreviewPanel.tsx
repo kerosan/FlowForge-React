@@ -62,6 +62,9 @@ function compileLiveComponent(
     const storeFile = codegen.files.find(
       (f) => f.filename.startsWith('store.'),
     );
+    const hooksFile = codegen.files.find(
+      (f) => f.filename.startsWith('hooks.'),
+    );
     const cssFile = codegen.files.find((f) => f.filename.endsWith('.css'));
 
     if (!mainFile) {
@@ -79,6 +82,19 @@ function compileLiveComponent(
       storeExports = storeModule.exports;
     }
 
+    let hooksExports: Record<string, unknown> = {};
+    if (hooksFile) {
+      const hooksTransformed = transform(hooksFile.content, {
+        transforms: ['typescript', 'imports'],
+      }).code;
+      const hooksModule = { exports: {} as Record<string, unknown> };
+      const hooksFn = new Function('exports', 'module', 'require', hooksTransformed);
+      hooksFn(hooksModule.exports, hooksModule, (m: string) =>
+        m === 'react' ? React : {},
+      );
+      hooksExports = hooksModule.exports;
+    }
+
     const stylesProxy = new Proxy(
       {},
       {
@@ -91,6 +107,7 @@ function compileLiveComponent(
     const customRequire = (mod: string) => {
       if (mod === 'react') return React;
       if (mod === './store') return storeExports;
+      if (mod === './hooks') return hooksExports;
       if (mod === './styles.module.css') return { default: stylesProxy, ...stylesProxy };
       return {};
     };

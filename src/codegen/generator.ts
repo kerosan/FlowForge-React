@@ -4,15 +4,20 @@ import type {
   CodegenResult,
   ComponentNodeData,
   ConditionNodeData,
+  CustomHookNodeData,
   EventHandlerNodeData,
   GeneratedFile,
   HookNodeData,
+  JsFunctionNodeData,
+  JsPromiseNodeData,
+  JsVarNodeData,
   JsxElementNodeData,
   ListMapNodeData,
   StoreNodeData,
   StudioEdge,
   StudioNode,
   StyleNodeData,
+  SwitchNodeData,
   UseEffectNodeData,
   UseStateNodeData,
 } from '../types/flow';
@@ -186,6 +191,10 @@ export function generateCodeFromGraph(
   const storeNodes = nodes.filter((n) => n.type === 'store');
   const useStateNodes = nodes.filter((n) => n.type === 'useState');
   const hookNodes = nodes.filter((n) => n.type === 'hook');
+  const customHookNodes = nodes.filter((n) => n.type === 'customHook');
+  const jsVarNodes = nodes.filter((n) => n.type === 'jsVar');
+  const jsFunctionNodes = nodes.filter((n) => n.type === 'jsFunction');
+  const jsPromiseNodes = nodes.filter((n) => n.type === 'jsPromise');
   const useEffectNodes = nodes.filter((n) => n.type === 'useEffect');
   const eventHandlerNodes = nodes.filter((n) => n.type === 'eventHandler');
   const componentNodes = nodes.filter((n) => n.type === 'component');
@@ -237,6 +246,20 @@ export function generateCodeFromGraph(
     if (src.type === 'listMap') {
       return sanitizeIdent((src.data as ListMapNodeData).itemVar, 'item');
     }
+    if (src.type === 'jsVar') {
+      return sanitizeIdent((src.data as JsVarNodeData).varName, 'val');
+    }
+    if (src.type === 'jsFunction') {
+      const fd = src.data as JsFunctionNodeData;
+      return sanitizeIdent(fd.assignResultTo || fd.fnName, 'fnResult');
+    }
+    if (src.type === 'jsPromise') {
+      return sanitizeIdent((src.data as JsPromiseNodeData).varName, 'result');
+    }
+    if (src.type === 'customHook') {
+      const ch = src.data as CustomHookNodeData;
+      return ch.destructureReturn.trim() || sanitizeIdent(ch.hookName, 'customVal');
+    }
     return 'value';
   };
 
@@ -267,6 +290,10 @@ export function generateCodeFromGraph(
       } else if (src.type === 'component') {
         const cd = src.data as ComponentNodeData;
         cd.props.forEach((p) => deps.add(sanitizeIdent(p.name, 'prop')));
+      } else if (src.type === 'jsVar') {
+        deps.add(sanitizeIdent((src.data as JsVarNodeData).varName, 'val'));
+      } else if (src.type === 'jsPromise') {
+        deps.add(sanitizeIdent((src.data as JsPromiseNodeData).varName, 'result'));
       }
     }
     return Array.from(deps);
@@ -302,11 +329,12 @@ export function generateCodeFromGraph(
     return storeNodes[0];
   };
 
-  // Emit imperative flow statements (actions, state setters, if/else branches)
+  // Emit imperative flow statements (actions, state setters, if/else, switch, functions, promises)
   const emitFlowFromPort = (
     sourceId: string,
     sourceHandle: string | undefined,
     visited: Set<string>,
+    flowCtx: { usesAwait: boolean } = { usesAwait: false },
   ): string[] => {
     const outEdges = outgoing(sourceId, sourceHandle);
     const statements: string[] = [];
@@ -332,7 +360,7 @@ export function generateCodeFromGraph(
         } else {
           statements.push(`${dispatchVar}({ type: '${actionType}' });`);
         }
-        statements.push(...emitFlowFromPort(target.id, 'next-out', nextVisited));
+        statements.push(...emitFlowFromPort(target.id, 'next-out', nextVisited, flowCtx));
       } else if (target.type === 'useState') {
         const sd = target.data as UseStateNodeData;
         const setter = sanitizeIdent(sd.setterName || `set${toPascalCase(sd.varName)}`, 'setState');
@@ -340,8 +368,8 @@ export function generateCodeFromGraph(
         statements.push(`${setter}(${expr});`);
       } else if (target.type === 'condition') {
         const expr = buildConditionExpr(target);
-        const trueStmts = emitFlowFromPort(target.id, 'true-flow', nextVisited);
-        const falseStmts = emitFlowFromPort(target.id, 'false-flow', nextVisited);
+        const trueStmts = emitFlowFromPort(target.id, 'true-flow', nextVisited, flowCtx);
+        const falseStmts = emitFlowFromPort(target.id, 'false-flow', nextVisited, flowCtx);
         if (trueStmts.length > 0 || falseStmts.length > 0) {
           statements.push(`if (${expr}) {`);
           if (trueStmts.length > 0) {
@@ -354,6 +382,92 @@ export function generateCodeFromGraph(
           statements.push('}');
         } else {
           statements.push(`if (${expr}) {\n  // TODO: connect True / False branch\n}`);
+        }
+      } else if (target.type === 'switchBlock') {
+        const sw = target.data as SwitchNodeData;
+        const valIn = incoming(target.id, 'value-in')[0];
+        const disc =
+          sw.discriminant.trim() || (valIn ? resolveStateExpr(valIn.source) : 'value');
+        statements.push(`switch (${disc}) {`);
+        for (const c of sw.cases) {
+          const caseStmts = emitFlowFromPort(target.id, `case-${c.id}`, nextVisited, flowCtx);
+          statements.push(`  case ${c.matchValue || "'case'"}: {`);
+          if (caseStmts.length > 0) {
+            statements.push(indentLines(caseStmts.join('\n'), 4));
+          }
+          statements.push('    break;');
+          statements.push('  }');
+        }
+        if (sw.includeDefault) {
+          const defStmts = emitFlowFromPort(target.id, 'default-flow', nextVisited, flowCtx);
+          statements.push('  default: {');
+          if (defStmts.length > 0) {
+            statements.push(indentLines(defStmts.join('\n'), 4));
+          }
+          statements.push('  }');
+        }
+        statements.push('}');
+      } else if (target.type === 'jsFunction') {
+        const fd = target.data as JsFunctionNodeData;
+        const argIn = incoming(target.id, 'arg-in')[0];
+        const argExpr = argIn ? resolveStateExpr(argIn.source) : '';
+        if (fd.fnKind !== 'iife') {
+          const fnName = sanitizeIdent(fd.fnName || 'fn', 'fn');
+          if (fd.fnKind === 'async') {
+            flowCtx.usesAwait = true;
+            statements.push(`await ${fnName}(${argExpr});`);
+          } else if (fd.fnKind === 'generator' || fd.fnKind === 'asyncGenerator') {
+            const genVar = sanitizeIdent(`${fnName}Iter`, 'genIter');
+            statements.push(`const ${genVar} = ${fnName}(${argExpr});`);
+            if (fd.fnKind === 'asyncGenerator') {
+              flowCtx.usesAwait = true;
+              statements.push(`await ${genVar}.next();`);
+            } else {
+              statements.push(`${genVar}.next();`);
+            }
+          } else {
+            statements.push(`${fnName}(${argExpr});`);
+          }
+        }
+        statements.push(...emitFlowFromPort(target.id, 'flow-out', nextVisited, flowCtx));
+      } else if (target.type === 'jsPromise') {
+        const pd = target.data as JsPromiseNodeData;
+        const resVar = sanitizeIdent(pd.varName || 'result', 'result');
+        const expr = pd.asyncExpr.trim() || 'Promise.resolve()';
+        const thenFlow = emitFlowFromPort(target.id, 'then-flow', nextVisited, flowCtx);
+        const catchFlow = emitFlowFromPort(target.id, 'catch-flow', nextVisited, flowCtx);
+
+        if (pd.mode === 'promiseChain') {
+          const thenLines = [pd.thenCode.trim(), ...thenFlow].filter(Boolean);
+          const catchLines = [pd.catchCode.trim(), ...catchFlow].filter(Boolean);
+          statements.push(`${expr}`);
+          statements.push(`  .then((${resVar}) => {`);
+          if (thenLines.length > 0) statements.push(indentLines(thenLines.join('\n'), 4));
+          statements.push('  })');
+          statements.push('  .catch((err) => {');
+          if (catchLines.length > 0) statements.push(indentLines(catchLines.join('\n'), 4));
+          statements.push('  })' + (pd.finallyCode.trim() ? '' : ';'));
+          if (pd.finallyCode.trim()) {
+            statements.push('  .finally(() => {');
+            statements.push(indentLines(pd.finallyCode.trim(), 4));
+            statements.push('  });');
+          }
+        } else {
+          flowCtx.usesAwait = true;
+          const awaitedExpr =
+            pd.mode === 'promiseAll' ? `await Promise.all([${expr}])` : `await ${expr}`;
+          const thenLines = [pd.thenCode.trim(), ...thenFlow].filter(Boolean);
+          const catchLines = [pd.catchCode.trim(), ...catchFlow].filter(Boolean);
+          statements.push('try {');
+          statements.push(`  const ${resVar} = ${awaitedExpr};`);
+          if (thenLines.length > 0) statements.push(indentLines(thenLines.join('\n'), 2));
+          statements.push('} catch (err) {');
+          if (catchLines.length > 0) statements.push(indentLines(catchLines.join('\n'), 2));
+          if (pd.finallyCode.trim()) {
+            statements.push('} finally {');
+            statements.push(indentLines(pd.finallyCode.trim(), 2));
+          }
+          statements.push('}');
         }
       }
     }
@@ -611,6 +725,39 @@ export function generateCodeFromGraph(
       return `{/* Branch (${expr}): connect True/False JSX */}`;
     }
 
+    if (node.type === 'switchBlock') {
+      const sw = node.data as SwitchNodeData;
+      const valIn = incoming(node.id, 'value-in')[0];
+      const disc =
+        sw.discriminant.trim() || (valIn ? resolveStateExpr(valIn.source) : 'value');
+      const swLines: string[] = [`switch (${disc}) {`];
+      for (const c of sw.cases) {
+        const edge = incoming(node.id, `case-jsx-${c.id}`)[0];
+        const jsx = edge
+          ? renderJsx(edge.source, nextVisited, extraKeyExpr)
+          : `<span>Case ${c.matchValue}</span>`;
+        swLines.push(`  case ${c.matchValue || "'case'"}:`);
+        swLines.push(`    return (`);
+        swLines.push(indentLines(jsx, 6));
+        swLines.push(`    );`);
+      }
+      if (sw.includeDefault) {
+        const defEdge = incoming(node.id, 'default-jsx')[0];
+        const defJsx = defEdge
+          ? renderJsx(defEdge.source, nextVisited, extraKeyExpr)
+          : `<span>Default</span>`;
+        swLines.push(`  default:`);
+        swLines.push(`    return (`);
+        swLines.push(indentLines(defJsx, 6));
+        swLines.push(`    );`);
+      } else {
+        swLines.push(`  default:`);
+        swLines.push(`    return null;`);
+      }
+      swLines.push(`}`);
+      return `{(() => {\n${indentLines(swLines.join('\n'), 2)}\n})()}`;
+    }
+
     if (node.type === 'listMap') {
       const ld = node.data as ListMapNodeData;
       const arrayIn = incoming(node.id, 'array-in')[0];
@@ -636,14 +783,100 @@ export function generateCodeFromGraph(
     return '';
   };
 
-  // --- 4. Assemble Component Body ---
+  // --- 4. Assemble Custom Hooks, JS Primitives & Component Body ---
   const hooksImports = new Set<string>();
+  const customHookReactImports = new Set<string>();
+  const knownReactHooks = [
+    'useState',
+    'useEffect',
+    'useMemo',
+    'useCallback',
+    'useRef',
+    'useReducer',
+  ];
+
   if (storeNodes.length > 0) hooksImports.add('useReducer');
   if (useStateNodes.length > 0) hooksImports.add('useState');
   if (useEffectNodes.length > 0) hooksImports.add('useEffect');
   for (const h of hookNodes) {
     hooksImports.add((h.data as HookNodeData).hookKind);
   }
+
+  const normalizeHookName = (raw: string): string => {
+    const clean = sanitizeIdent(raw || 'useCustom', 'useCustom');
+    return clean.startsWith('use') ? clean : `use${toPascalCase(clean)}`;
+  };
+
+  const customHookBlocks: string[] = [];
+  const customHookNamesToImport: string[] = [];
+  for (const chNode of customHookNodes) {
+    const ch = chNode.data as CustomHookNodeData;
+    const fnName = normalizeHookName(ch.hookName);
+    if (options.modularStore && ch.includeCallInComponent) {
+      customHookNamesToImport.push(fnName);
+    }
+
+    for (const hk of knownReactHooks) {
+      if (new RegExp(`\\b${hk}\\b`).test(ch.bodyCode)) {
+        customHookReactImports.add(hk);
+        if (!options.modularStore) hooksImports.add(hk);
+      }
+    }
+
+    const shouldExport =
+      ch.exportHook || (options.modularStore && ch.includeCallInComponent);
+    const expPrefix = shouldExport ? 'export ' : '';
+    const chLines: string[] = [`${expPrefix}function ${fnName}(${ch.params}) {`];
+    if (ch.bodyCode.trim()) {
+      chLines.push(indentLines(ch.bodyCode.trim(), 2));
+    }
+    chLines.push(`  return ${ch.returnExpr.trim() || 'null'};`);
+    chLines.push('}');
+    customHookBlocks.push(chLines.join('\n'));
+  }
+
+  const emitJsVarLine = (vNode: StudioNode): string => {
+    const vd = vNode.data as JsVarNodeData;
+    const initIn = incoming(vNode.id, 'init-in')[0];
+    const name = sanitizeIdent(vd.varName || 'val', 'val');
+    const expr =
+      vd.rawValue.trim() || (initIn ? resolveStateExpr(initIn.source) : 'undefined');
+    return `${vd.declarationKind} ${name} = ${expr};`;
+  };
+
+  const emitJsFunctionBlock = (fNode: StudioNode): string => {
+    const fd = fNode.data as JsFunctionNodeData;
+    const fnName = sanitizeIdent(fd.fnName || 'fn', 'fn');
+    const body = indentLines(fd.bodyCode.trim() || '// body', 2);
+    const retAnn = isTs && fd.returnType.trim() ? `: ${fd.returnType.trim()}` : '';
+
+    if (fd.fnKind === 'iife') {
+      const assign = fd.assignResultTo.trim()
+        ? `const ${sanitizeIdent(fd.assignResultTo, 'res')} = `
+        : '';
+      return `${assign}(() => {\n${body}\n})();`;
+    }
+    if (fd.fnKind === 'arrow') {
+      return `const ${fnName} = (${fd.params})${retAnn} => {\n${body}\n};`;
+    }
+    if (fd.fnKind === 'async') {
+      return `const ${fnName} = async (${fd.params})${retAnn} => {\n${body}\n};`;
+    }
+    if (fd.fnKind === 'generator') {
+      return `function* ${fnName}(${fd.params})${retAnn} {\n${body}\n}`;
+    }
+    if (fd.fnKind === 'asyncGenerator') {
+      return `async function* ${fnName}(${fd.params})${retAnn} {\n${body}\n}`;
+    }
+    return `function ${fnName}(${fd.params})${retAnn} {\n${body}\n}`;
+  };
+
+  const moduleScopeJsVars = jsVarNodes.filter(
+    (n) => (n.data as JsVarNodeData).scope === 'module',
+  );
+  const componentScopeJsVars = jsVarNodes.filter(
+    (n) => (n.data as JsVarNodeData).scope !== 'module',
+  );
 
   const buildComponentCode = (compNode?: StudioNode): string => {
     const cd: ComponentNodeData = compNode
@@ -727,14 +960,73 @@ export function generateCodeFromGraph(
       }
     }
 
+    // Custom Hooks calls
+    for (const chNode of customHookNodes) {
+      const ch = chNode.data as CustomHookNodeData;
+      if (!ch.includeCallInComponent) continue;
+      const fnName = normalizeHookName(ch.hookName);
+      const lhs = ch.destructureReturn.trim() || 'customResult';
+      bodyLines.push(`const ${lhs} = ${fnName}(${ch.callArgs});`);
+    }
+
+    // JS Variables (component scope)
+    for (const vNode of componentScopeJsVars) {
+      bodyLines.push(emitJsVarLine(vNode));
+    }
+
+    // JS Functions / IIFE / Generators
+    for (const fNode of jsFunctionNodes) {
+      bodyLines.push('');
+      bodyLines.push(emitJsFunctionBlock(fNode));
+    }
+
+    // Standalone Promise helpers (when not triggered by flow)
+    for (const pNode of jsPromiseNodes) {
+      if (incoming(pNode.id, 'trigger-in').length === 0) {
+        const pd = pNode.data as JsPromiseNodeData;
+        const helperName = sanitizeIdent(`run${toPascalCase(pd.varName || 'async')}`, 'runAsync');
+        const resVar = sanitizeIdent(pd.varName || 'result', 'result');
+        const expr = pd.asyncExpr.trim() || 'Promise.resolve()';
+        bodyLines.push('');
+        if (pd.mode === 'promiseChain') {
+          bodyLines.push(`const ${helperName} = () =>`);
+          bodyLines.push(`  ${expr}`);
+          bodyLines.push(`    .then((${resVar}) => {`);
+          if (pd.thenCode.trim()) bodyLines.push(indentLines(pd.thenCode.trim(), 6));
+          bodyLines.push('    })');
+          bodyLines.push('    .catch((err) => {');
+          if (pd.catchCode.trim()) bodyLines.push(indentLines(pd.catchCode.trim(), 6));
+          bodyLines.push('    });');
+        } else {
+          const awaited =
+            pd.mode === 'promiseAll' ? `await Promise.all([${expr}])` : `await ${expr}`;
+          bodyLines.push(`const ${helperName} = async () => {`);
+          bodyLines.push('  try {');
+          bodyLines.push(`    const ${resVar} = ${awaited};`);
+          if (pd.thenCode.trim()) bodyLines.push(indentLines(pd.thenCode.trim(), 4));
+          bodyLines.push('  } catch (err) {');
+          if (pd.catchCode.trim()) bodyLines.push(indentLines(pd.catchCode.trim(), 4));
+          bodyLines.push('  }');
+          bodyLines.push('};');
+        }
+      }
+    }
+
     // useEffect hooks
     for (const eNode of useEffectNodes) {
       const ed = eNode.data as UseEffectNodeData;
       const deps = collectDepsForNode(eNode.id, ed.deps);
-      const flowStmts = emitFlowFromPort(eNode.id, 'flow-out', new Set());
+      const flowCtx = { usesAwait: false };
+      const flowStmts = emitFlowFromPort(eNode.id, 'flow-out', new Set(), flowCtx);
       const effectParts: string[] = [];
       if (ed.bodyCode.trim()) effectParts.push(ed.bodyCode.trim());
-      if (flowStmts.length > 0) effectParts.push(...flowStmts);
+      if (flowStmts.length > 0) {
+        if (flowCtx.usesAwait) {
+          effectParts.push(`(async () => {\n${indentLines(flowStmts.join('\n'), 2)}\n})();`);
+        } else {
+          effectParts.push(...flowStmts);
+        }
+      }
       if (ed.cleanupCode.trim()) {
         effectParts.push(`return () => {\n${indentLines(ed.cleanupCode.trim(), 2)}\n};`);
       }
@@ -750,7 +1042,8 @@ export function generateCodeFromGraph(
     for (const evNode of eventHandlerNodes) {
       const ed = evNode.data as EventHandlerNodeData;
       const fnName = sanitizeIdent(ed.handlerName || 'handleEvent', 'handleEvent');
-      const flowStmts = emitFlowFromPort(evNode.id, 'flow-out', new Set());
+      const flowCtx = { usesAwait: false };
+      const flowStmts = emitFlowFromPort(evNode.id, 'flow-out', new Set(), flowCtx);
       const handlerBody: string[] = [];
 
       if (ed.preventDefault) {
@@ -778,8 +1071,9 @@ export function generateCodeFromGraph(
         }
       }
 
+      const asyncKw = flowCtx.usesAwait ? 'async ' : '';
       bodyLines.push('');
-      bodyLines.push(`const ${fnName} = (${paramStr}) => {`);
+      bodyLines.push(`const ${fnName} = ${asyncKw}(${paramStr}) => {`);
       if (joinedBody.trim()) {
         bodyLines.push(indentLines(joinedBody, 2));
       }
@@ -800,6 +1094,7 @@ export function generateCodeFromGraph(
         (n) =>
           (n.type === 'jsxElement' ||
             (n.type === 'condition' && (n.data as ConditionNodeData).mode === 'jsx') ||
+            (n.type === 'switchBlock' && (n.data as SwitchNodeData).mode === 'jsx') ||
             n.type === 'listMap') &&
           outgoing(n.id).length === 0,
       );
@@ -814,6 +1109,9 @@ export function generateCodeFromGraph(
       } else {
         rootJsx = '<div className="p-4 text-slate-400">Connect a JSX Element to Component</div>';
       }
+    }
+    if (rootJsx.startsWith('{') && rootJsx.endsWith('}')) {
+      rootJsx = `<>\n${indentLines(rootJsx, 2)}\n</>`;
     }
 
     bodyLines.push('');
@@ -839,6 +1137,19 @@ export function generateCodeFromGraph(
     });
   }
 
+  if (customHookBlocks.length > 0 && options.modularStore) {
+    const hookImpList = Array.from(customHookReactImports).sort();
+    const hookFileHeader =
+      hookImpList.length > 0
+        ? `import { ${hookImpList.join(', ')} } from 'react';\n\n`
+        : '';
+    files.push({
+      filename: `hooks.${storeExt}`,
+      language: storeExt,
+      content: hookFileHeader + customHookBlocks.join('\n\n') + '\n',
+    });
+  }
+
   if (cssModuleUsed) {
     files.push({
       filename: 'styles.module.css',
@@ -860,14 +1171,31 @@ export function generateCodeFromGraph(
       `import { ${storeImportsToApp.join(', ')} } from './store';`,
     );
   }
+  if (customHookBlocks.length > 0 && options.modularStore) {
+    mainLines.push(
+      `import { ${customHookNamesToImport.join(', ')} } from './hooks';`,
+    );
+  }
   if (cssModuleUsed) {
     mainLines.push(`import styles from './styles.module.css';`);
   }
 
   mainLines.push('');
 
+  if (moduleScopeJsVars.length > 0) {
+    for (const mv of moduleScopeJsVars) {
+      mainLines.push(emitJsVarLine(mv));
+    }
+    mainLines.push('');
+  }
+
   if (storeNodes.length > 0 && !options.modularStore) {
     mainLines.push(storeBlocks.join('\n\n'));
+    mainLines.push('');
+  }
+
+  if (customHookBlocks.length > 0 && !options.modularStore) {
+    mainLines.push(customHookBlocks.join('\n\n'));
     mainLines.push('');
   }
 

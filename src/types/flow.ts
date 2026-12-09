@@ -9,8 +9,13 @@ export type StudioNodeType =
   | 'useState'
   | 'useEffect'
   | 'hook'
+  | 'customHook'
+  | 'jsVar'
+  | 'jsFunction'
+  | 'jsPromise'
   | 'eventHandler'
   | 'condition'
+  | 'switchBlock'
   | 'listMap'
   | 'style'
   | 'jsxElement';
@@ -89,6 +94,76 @@ export interface HookNodeData extends Record<string, unknown> {
   tsType: string;
 }
 
+export interface CustomHookNodeData extends Record<string, unknown> {
+  label: string;
+  hookName: string;
+  params: string;
+  callArgs: string;
+  destructureReturn: string;
+  bodyCode: string;
+  returnExpr: string;
+  exportHook: boolean;
+  includeCallInComponent: boolean;
+}
+
+export type JsPrimitiveType =
+  | 'String'
+  | 'Number'
+  | 'Boolean'
+  | 'Date'
+  | 'Map'
+  | 'Set'
+  | 'Array'
+  | 'Object'
+  | 'RegExp'
+  | 'Symbol'
+  | 'BigInt'
+  | 'null'
+  | 'undefined'
+  | 'custom';
+
+export interface JsVarNodeData extends Record<string, unknown> {
+  label: string;
+  declarationKind: 'const' | 'let' | 'var';
+  varName: string;
+  valueType: JsPrimitiveType;
+  rawValue: string;
+  scope: 'component' | 'module';
+}
+
+export interface JsFunctionNodeData extends Record<string, unknown> {
+  label: string;
+  fnKind: 'arrow' | 'function' | 'iife' | 'async' | 'generator' | 'asyncGenerator';
+  fnName: string;
+  params: string;
+  bodyCode: string;
+  returnType: string;
+  assignResultTo: string;
+}
+
+export interface JsPromiseNodeData extends Record<string, unknown> {
+  label: string;
+  mode: 'asyncAwait' | 'promiseChain' | 'promiseAll';
+  varName: string;
+  asyncExpr: string;
+  thenCode: string;
+  catchCode: string;
+  finallyCode: string;
+}
+
+export interface SwitchCaseItem {
+  id: string;
+  matchValue: string;
+}
+
+export interface SwitchNodeData extends Record<string, unknown> {
+  label: string;
+  mode: 'flow' | 'jsx';
+  discriminant: string;
+  cases: SwitchCaseItem[];
+  includeDefault: boolean;
+}
+
 export interface EventHandlerNodeData extends Record<string, unknown> {
   label: string;
   handlerName: string;
@@ -147,8 +222,13 @@ export type StudioNodeData =
   | UseStateNodeData
   | UseEffectNodeData
   | HookNodeData
+  | CustomHookNodeData
+  | JsVarNodeData
+  | JsFunctionNodeData
+  | JsPromiseNodeData
   | EventHandlerNodeData
   | ConditionNodeData
+  | SwitchNodeData
   | ListMapNodeData
   | StyleNodeData
   | JsxElementNodeData;
@@ -174,7 +254,7 @@ export interface CodegenResult {
 
 export interface PaletteItemMeta {
   type: StudioNodeType;
-  category: 'state' | 'hooks' | 'logic' | 'ui';
+  category: 'state' | 'hooks' | 'js' | 'logic' | 'ui';
   title: string;
   subtitle: string;
   accent: string;
