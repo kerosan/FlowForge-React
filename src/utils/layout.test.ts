@@ -193,6 +193,12 @@ describe('edge queue decoration', () => {
 
     expect(inferQueueKind(flowEdge, [handler])).toBe('event');
     expect(inferQueueKind(flowEdge, [asyncFunction])).toBe('microtask');
+    expect(
+      inferQueueKind(
+        { ...flowEdge, sourceHandle: 'event-out' },
+        [makeNode('source', 'jsxElement', 0, 0)],
+      ),
+    ).toBe('event');
 
     const overridden = decorateEdge(
       {

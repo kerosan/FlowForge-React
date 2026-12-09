@@ -927,14 +927,20 @@ export function generateCodeFromGraph(
       }
 
       // Attached Event Handlers
-      for (const eEdge of incoming(node.id, 'event-in')) {
-        const eNode = nodeMap.get(eEdge.source);
-        if (eNode?.type === 'eventHandler') {
-          const ed = eNode.data as EventHandlerNodeData;
-          const evAttr = ed.eventType === 'custom' ? 'onClick' : ed.eventType;
-          const fnName = sanitizeIdent(ed.handlerName || 'handleEvent', 'handleEvent');
-          attrs.push(`${evAttr}={${fnName}}`);
-        }
+      const eventHandlerIds = new Set([
+        ...outgoing(node.id, 'event-out')
+          .filter((edge) => nodeMap.get(edge.target)?.type === 'eventHandler')
+          .map((edge) => edge.target),
+        ...incoming(node.id, 'event-in')
+          .filter((edge) => nodeMap.get(edge.source)?.type === 'eventHandler')
+          .map((edge) => edge.source),
+      ]);
+      for (const eventHandlerId of eventHandlerIds) {
+        const eventHandler = nodeMap.get(eventHandlerId)!;
+        const ed = eventHandler.data as EventHandlerNodeData;
+        const evAttr = ed.eventType === 'custom' ? 'onClick' : ed.eventType;
+        const fnName = sanitizeIdent(ed.handlerName || 'handleEvent', 'handleEvent');
+        attrs.push(`${evAttr}={${fnName}}`);
       }
 
       // Custom JSX Props

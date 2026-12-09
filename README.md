@@ -60,7 +60,7 @@ flowchart LR
 | | `Generator / yield` | Creates a `function*` or `async function*` with generator iteration. |
 | | `Promise / async-await` | Builds Promise chains, `async/await`, or `Promise.all()` blocks. |
 | | `JavaScript Code` | Runs multiple statements on Flow input, then continues through Flow output; can use component or global scope. |
-| **Chains & Branching** | `Event Handler` | `onClick`, `onChange`, `onSubmit`, `onKeyDown` handlers with optional `e.preventDefault()`. |
+| **Chains & Branching** | `Event Handler` | Receives an event from a JSX Element's right-side event pin and runs its `execute` Flow output; supports `onClick`, `onChange`, `onSubmit`, `onKeyDown`, and optional `e.preventDefault()`. |
 | | `Branch (If / Ternary)` | Dual-mode branching: `if / else` for control flow or `? :` / `&&` for JSX rendering. |
 | | `Switch / Case` | Routes flow or JSX through matching `case` values and an optional `default`. |
 | | `List .map()` | Iterates over arrays/state and renders a keyed JSX template per item. |
@@ -68,7 +68,7 @@ flowchart LR
 | | `Root Component Canvas` | The main canvas represents the root component. Edit its name, props, and export mode in the canvas header. |
 | | `Markup Tree` | Builds nested HTML tags, attributes, text, and JavaScript expressions. Connect JSX children to any nested tag; toggle to a read-only JSX text view. |
 | | `RENDER` | Permanent, draggable component return entry. Connect JSX here; without an input the component returns `null`. |
-| | `JSX Element` | Builds markup one tag at a time; connect blocks through their `children` pins to construct a JSX tree. |
+| | `JSX Element` | Builds markup one tag at a time; connect `children` pins to construct a tree. Its event output is on the right at the bottom of the block. |
 | | `Styles Block` | Visual layout/color/border editor generating Inline styles, Tailwind classes, or CSS Modules; toggle to a read-only text view of the generated style output. |
 
 ### Typed Wire Signals
@@ -76,7 +76,7 @@ flowchart LR
 | Color | Signal | Meaning |
 | :--- | :--- | :--- |
 | Indigo | **Data / State** | Passes state, props, store state, or memoized values into hooks, conditions, loops, and JSX. |
-| Amber *(animated)* | **Event / Flow** | Connects event handlers, `if/else` flow branches, actions, and state setters. |
+| Amber *(animated)* | **Event / Flow** | Connects JSX event outputs to Event Handler inputs, then carries execution through `if/else` branches, actions, and state setters. |
 | Emerald | **JSX Tree** | Builds nested JSX elements (ordered top-to-bottom by canvas Y coordinate), conditional UI, and `.map()` output. |
 | Rose | **Styles** | Attaches `Style` blocks to `JSX Element` nodes. |
 

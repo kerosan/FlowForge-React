@@ -17,6 +17,7 @@ interface BaseNodeCardProps {
   icon: React.ReactNode;
   inputs?: HandleDef[];
   outputs?: HandleDef[];
+  bottomOutput?: HandleDef;
   children?: React.ReactNode;
   scopeSize?: { width: number; height: number };
   resizeControl?: React.ReactNode;
@@ -30,6 +31,7 @@ export const BaseNodeCard: React.FC<BaseNodeCardProps> = ({
   icon,
   inputs = [],
   outputs = [],
+  bottomOutput,
   children,
   scopeSize,
   resizeControl,
@@ -149,6 +151,27 @@ export const BaseNodeCard: React.FC<BaseNodeCardProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+      {bottomOutput && (
+        <div className="relative flex min-h-[22px] items-center justify-end px-3 pb-2 text-[10px]">
+          <div className="flex items-center gap-1.5 text-right">
+            <span
+              className="font-medium"
+              style={{ color: PORT_COLORS[bottomOutput.kind] }}
+            >
+              {bottomOutput.label}
+            </span>
+            <Handle
+              type="source"
+              position={Position.Right}
+              id={bottomOutput.id}
+              style={{
+                background: PORT_COLORS[bottomOutput.kind],
+                right: -6,
+              }}
+            />
+          </div>
         </div>
       )}
       {resizeControl}

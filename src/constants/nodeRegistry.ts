@@ -238,6 +238,7 @@ export function inferPortKindFromHandle(handleId?: string | null): PortKind {
     handleId.includes('dispatch') ||
     handleId.includes('set-in') ||
     handleId.includes('bind') ||
+    handleId.includes('handler') ||
     handleId.includes('case-') ||
     handleId.includes('true-flow') ||
     handleId.includes('false-flow')

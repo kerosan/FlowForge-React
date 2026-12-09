@@ -319,6 +319,7 @@ export function inferQueueKind(edge: StudioEdge, nodes: StudioNode[]): QueueKind
   if (portKind !== 'flow') return 'main';
 
   const source = nodes.find((node) => node.id === edge.source);
+  if (edge.sourceHandle === 'event-out') return 'event';
   if (source?.type === 'eventHandler') return 'event';
   if (source?.type === 'jsPromise') {
     const { asyncExpr } = source.data as JsPromiseNodeData;

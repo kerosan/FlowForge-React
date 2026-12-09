@@ -13,6 +13,32 @@ const DEFAULT_NODE_WIDTH = 260;
 const RENDER_RIGHT_GAP = 120;
 const RENDER_TOP_OFFSET = 48;
 
+function migrateEventHandlerEdges(
+  nodes: StudioNode[],
+  edges: StudioEdge[],
+): StudioEdge[] {
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  return edges.map((edge) => {
+    const source = nodeById.get(edge.source);
+    const target = nodeById.get(edge.target);
+    if (
+      source?.type === 'eventHandler' &&
+      edge.sourceHandle === 'bind-out' &&
+      target?.type === 'jsxElement' &&
+      edge.targetHandle === 'event-in'
+    ) {
+      return {
+        ...edge,
+        source: target.id,
+        sourceHandle: 'event-out',
+        target: source.id,
+        targetHandle: 'handler-in',
+      };
+    }
+    return edge;
+  });
+}
+
 function getRenderPosition(nodes: StudioNode[]): { x: number; y: number } {
   const contentNodes = nodes.filter(
     (node) => node.type !== 'renderFlow' && node.type !== 'componentRender',
@@ -226,10 +252,14 @@ export function createStudioProjectFromGraph(
     }
     return [edge];
   });
+  const migratedComponentEdges = migrateEventHandlerEdges(
+    componentNodes,
+    componentEdges,
+  );
 
   const renderEntry = ensureComponentRenderEntry(
     componentNodes,
-    componentEdges,
+    migratedComponentEdges,
     componentId,
     renderId,
   );
@@ -326,7 +356,7 @@ export function normalizeStudioProject(project: StudioProject): StudioProject {
       );
       const renderEntry = ensureComponentRenderEntry(
         nodes,
-        component.edges ?? [],
+        migrateEventHandlerEdges(nodes, component.edges ?? []),
         component.id,
       );
       return {

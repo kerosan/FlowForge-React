@@ -340,8 +340,8 @@ const counterEdgesRaw: StudioEdge[] = [
   makeEdge('e9', 'store-main', 'state-out', 'cond-badge', 'state-in'),
   makeEdge('e10', 'jsx-badge-true', 'jsx-out', 'cond-badge', 'true-jsx-in'),
   makeEdge('e11', 'jsx-badge-false', 'jsx-out', 'cond-badge', 'false-jsx-in'),
-  makeEdge('e12', 'ev-inc', 'bind-out', 'jsx-btn-inc', 'event-in'),
-  makeEdge('e13', 'ev-dec', 'bind-out', 'jsx-btn-dec', 'event-in'),
+  makeEdge('e12', 'jsx-btn-inc', 'event-out', 'ev-inc', 'handler-in'),
+  makeEdge('e13', 'jsx-btn-dec', 'event-out', 'ev-dec', 'handler-in'),
   makeEdge('e14', 'style-btn', 'style-out', 'jsx-btn-inc', 'style-in'),
   makeEdge('e15', 'style-btn', 'style-out', 'jsx-btn-dec', 'style-in'),
   makeEdge('e16', 'jsx-btn-inc', 'jsx-out', 'markup-counter', 'children-in-counter-actions-row'),
@@ -623,10 +623,10 @@ const todoNodesClean = todoNodesRaw.filter((n) => n.id !== 't-state-clear');
 const todoEdgesRaw: StudioEdge[] = [
   makeEdge('te1', 't-state-items', 'value-out', 't-effect', 'deps-in'),
   makeEdge('te2', 't-ev-change', 'flow-out', 't-state-text', 'set-in'),
-  makeEdge('te3', 't-ev-change', 'bind-out', 't-jsx-input', 'event-in'),
+  makeEdge('te3', 't-jsx-input', 'event-out', 't-ev-change', 'handler-in'),
   makeEdge('te4', 't-ev-add', 'flow-out', 't-cond-empty', 'flow-in'),
   makeEdge('te5', 't-cond-empty', 'true-flow', 't-state-items', 'set-in'),
-  makeEdge('te6', 't-ev-add', 'bind-out', 't-jsx-form', 'event-in'),
+  makeEdge('te6', 't-jsx-form', 'event-out', 't-ev-add', 'handler-in'),
   makeEdge('te7', 't-jsx-input', 'jsx-out', 't-jsx-form', 'children-in'),
   makeEdge('te8', 't-jsx-btn', 'jsx-out', 't-jsx-form', 'children-in'),
   makeEdge('te9', 't-state-items', 'value-out', 't-map', 'array-in'),
@@ -796,7 +796,7 @@ const authNodesRaw: StudioNode[] = [
 
 const authEdgesRaw: StudioEdge[] = [
   makeEdge('ae1', 'a-ev-toggle', 'flow-out', 'a-state-auth', 'set-in'),
-  makeEdge('ae2', 'a-ev-toggle', 'bind-out', 'a-jsx-btn', 'event-in'),
+  makeEdge('ae2', 'a-jsx-btn', 'event-out', 'a-ev-toggle', 'handler-in'),
   makeEdge('ae3', 'a-state-auth', 'value-out', 'a-cond-ui', 'state-in'),
   makeEdge('ae4', 'a-jsx-dash', 'jsx-out', 'a-cond-ui', 'true-jsx-in'),
   makeEdge('ae5', 'a-jsx-guest', 'jsx-out', 'a-cond-ui', 'false-jsx-in'),

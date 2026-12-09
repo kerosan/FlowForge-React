@@ -290,9 +290,9 @@ export const EventHandlerNode: React.FC<NodeProps> = ({ data, selected }) => {
       badge={d.eventType}
       accentColor="#f59e0b"
       icon={<Zap className="h-3.5 w-3.5" />}
+      inputs={[{ id: 'handler-in', label: 'handler', kind: 'flow' }]}
       outputs={[
         { id: 'flow-out', label: 'execute ->', kind: 'flow' },
-        { id: 'bind-out', label: 'bind JSX', kind: 'flow' },
       ]}
     >
       <div className="flex items-center gap-1.5 text-[10px] text-amber-200/80">
@@ -422,12 +422,12 @@ export const JsxElementNode: React.FC<NodeProps> = ({ data, selected }) => {
       inputs={[
         { id: 'props-in', label: 'props object', kind: 'state' },
         { id: 'style-in', label: 'style', kind: 'style' },
-        { id: 'event-in', label: 'event', kind: 'flow' },
         { id: 'children-in', label: 'children', kind: 'jsx' },
         { id: 'key-in', label: 'key', kind: 'state' },
         { id: 'ref-in', label: 'ref', kind: 'state' },
       ]}
       outputs={[{ id: 'jsx-out', label: 'JSX out', kind: 'jsx' }]}
+      bottomOutput={{ id: 'event-out', label: 'event', kind: 'flow' }}
     >
       <div className="space-y-0.5">
         {d.textContent && (

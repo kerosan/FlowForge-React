@@ -279,6 +279,51 @@ describe('generateCodeFromGraph', () => {
     ).toBeGreaterThan(0);
   });
 
+  test('binds JSX event outputs to Event Handler inputs', () => {
+    const app = makeNode('app', 'component');
+    const button = makeNode('button', 'jsxElement');
+    button.data = {
+      ...(button.data as JsxElementNodeData),
+      tag: 'button',
+      textContent: 'Click',
+    };
+    const handler = makeNode('handler', 'eventHandler');
+    handler.data = {
+      ...(handler.data as EventHandlerNodeData),
+      handlerName: 'handleClick',
+      eventType: 'onClick',
+    };
+
+    const result = generateCodeFromGraph(
+      [app, button, handler],
+      [
+        {
+          id: 'bind-jsx-event',
+          source: button.id,
+          sourceHandle: 'event-out',
+          target: handler.id,
+          targetHandle: 'handler-in',
+          data: { portKind: 'flow' },
+        },
+        {
+          id: 'render-button',
+          source: button.id,
+          sourceHandle: 'jsx-out',
+          target: app.id,
+          targetHandle: 'jsx-in',
+          data: { portKind: 'jsx' },
+        },
+      ],
+      { language: 'typescript', modularStore: false },
+    );
+    const appFile = result.files.find((file) => file.filename === 'App.tsx')!;
+
+    expect(appFile.content).toContain('onClick={handleClick}');
+    expect(
+      transform(appFile.content, { transforms: ['typescript', 'jsx', 'imports'] }).code.length,
+    ).toBeGreaterThan(0);
+  });
+
   test('counter-store template emits store.ts, if/else branching, ternary JSX, and useMemo', () => {
     const counter = STUDIO_TEMPLATES.find((t) => t.id === 'counter-store')!;
     const result = generateCodeFromGraph(counter.nodes, counter.edges, {
@@ -625,6 +670,58 @@ describe('generateCodeFromGraph', () => {
       ),
     ).toBe(true);
     expect(output.content).toContain('<main>Legacy content</main>');
+  });
+
+  test('migrates legacy Event Handler-to-JSX bindings to JSX event outputs', () => {
+    const app = makeNode('legacy-event-app', 'component');
+    const button = makeNode('legacy-event-button', 'jsxElement');
+    button.data = {
+      ...(button.data as JsxElementNodeData),
+      tag: 'button',
+      textContent: 'Click',
+    };
+    const handler = makeNode('legacy-event-handler', 'eventHandler');
+    handler.data = {
+      ...(handler.data as EventHandlerNodeData),
+      handlerName: 'handleClick',
+    };
+    const project = createStudioProjectFromGraph(
+      [app, button, handler],
+      [
+        {
+          id: 'legacy-event-binding',
+          source: handler.id,
+          sourceHandle: 'bind-out',
+          target: button.id,
+          targetHandle: 'event-in',
+          data: { portKind: 'flow' },
+        },
+        {
+          id: 'legacy-event-render',
+          source: button.id,
+          sourceHandle: 'jsx-out',
+          target: app.id,
+          targetHandle: 'jsx-in',
+          data: { portKind: 'jsx' },
+        },
+      ],
+      app.id,
+    );
+    const component = project.components[0];
+    const binding = component.edges.find(
+      (edge) => edge.id === 'legacy-event-binding',
+    );
+    const result = generateCodeFromProject(project, {
+      language: 'typescript',
+      modularStore: false,
+    });
+    const output = result.files.find((file) => file.filename === 'App.tsx')!;
+
+    expect(binding?.source).toBe(button.id);
+    expect(binding?.sourceHandle).toBe('event-out');
+    expect(binding?.target).toBe(handler.id);
+    expect(binding?.targetHandle).toBe('handler-in');
+    expect(output.content).toContain('onClick={handleClick}');
   });
 
   test('moves legacy RENDER entries right while preserving manually moved ones', () => {
