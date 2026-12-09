@@ -18,6 +18,8 @@ interface BaseNodeCardProps {
   inputs?: HandleDef[];
   outputs?: HandleDef[];
   children?: React.ReactNode;
+  scopeSize?: { width: number; height: number };
+  resizeControl?: React.ReactNode;
 }
 
 export const BaseNodeCard: React.FC<BaseNodeCardProps> = ({
@@ -29,16 +31,30 @@ export const BaseNodeCard: React.FC<BaseNodeCardProps> = ({
   inputs = [],
   outputs = [],
   children,
+  scopeSize,
+  resizeControl,
 }) => {
   const maxPorts = Math.max(inputs.length, outputs.length);
 
   return (
     <div
-      className={`min-w-[232px] max-w-[280px] rounded-xl border bg-slate-900/95 shadow-xl backdrop-blur transition-all ${
+      className={`${scopeSize ? 'min-w-0 max-w-none' : 'min-w-[232px] max-w-[280px]'} rounded-xl border shadow-xl backdrop-blur transition-all ${
         selected
           ? 'border-indigo-400 ring-2 ring-indigo-500/35 shadow-indigo-950/60'
-          : 'border-slate-700/80 hover:border-slate-500/80'
+          : scopeSize
+            ? 'border-indigo-400/40'
+            : 'border-slate-700/80 hover:border-slate-500/80'
       }`}
+      style={
+        scopeSize
+          ? {
+              width: scopeSize.width,
+              height: scopeSize.height,
+              backgroundColor: 'rgba(15, 23, 42, 0.32)',
+              borderStyle: 'dashed',
+            }
+          : { backgroundColor: 'rgba(15, 23, 42, 0.95)' }
+      }
     >
       {/* Header */}
       <div
@@ -135,6 +151,7 @@ export const BaseNodeCard: React.FC<BaseNodeCardProps> = ({
           })}
         </div>
       )}
+      {resizeControl}
     </div>
   );
 };

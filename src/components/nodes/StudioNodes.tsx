@@ -1,5 +1,10 @@
 import React, { useEffect } from 'react';
-import { useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
+import {
+  NodeResizeControl,
+  useReactFlow,
+  useUpdateNodeInternals,
+  type NodeProps,
+} from '@xyflow/react';
 import {
   Box,
   Braces,
@@ -33,16 +38,37 @@ import type {
   ListMapNodeData,
   StoreNodeData,
   StyleNodeData,
+  StudioEdge,
+  StudioNode,
   SwitchNodeData,
   UseEffectNodeData,
   UseStateNodeData,
 } from '../../types/flow';
 
-export const ComponentNode: React.FC<NodeProps> = ({ data, selected }) => {
+export const ComponentNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   const d = data as ComponentNodeData;
+  const updateInternals = useUpdateNodeInternals();
+  const { getNodes, updateNodeData } = useReactFlow<StudioNode, StudioEdge>();
+  const scopeWidth = d.scopeWidth ?? 900;
+  const scopeHeight = d.scopeHeight ?? 600;
+  const children = getNodes().filter((node) => node.parentId === id);
+  const minWidth = Math.max(
+    720,
+    ...children.map((node) => node.position.x + (node.width ?? 260) + 32),
+  );
+  const minHeight = Math.max(
+    480,
+    ...children.map((node) => node.position.y + (node.height ?? 180) + 32),
+  );
+
+  useEffect(() => {
+    updateInternals(id);
+  }, [id, scopeWidth, scopeHeight, updateInternals]);
+
   return (
     <BaseNodeCard
       selected={selected}
+      scopeSize={{ width: scopeWidth, height: scopeHeight }}
       title={d.name || 'Component'}
       badge="COMP"
       accentColor="#34d399"
@@ -52,6 +78,40 @@ export const ComponentNode: React.FC<NodeProps> = ({ data, selected }) => {
         { id: 'jsx-in', label: 'root JSX', kind: 'jsx' },
       ]}
       outputs={[{ id: 'props-out', label: 'props', kind: 'state' }]}
+      resizeControl={
+        selected ? (
+          <NodeResizeControl
+            position="bottom-right"
+            minWidth={minWidth}
+            minHeight={minHeight}
+            color="#34d399"
+            className="!flex !cursor-nwse-resize !items-center !justify-center !rounded-md !border !border-emerald-400/70 !bg-slate-950/90 !shadow-md"
+            style={{ width: 22, height: 22 }}
+            onResize={(_, size) =>
+              updateNodeData(id, {
+                scopeWidth: Math.round(size.width),
+                scopeHeight: Math.round(size.height),
+              })
+            }
+          >
+            <svg
+              aria-hidden="true"
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+            >
+              <path
+                d="M3 9 9 3M6 9h3V6"
+                stroke="#a7f3d0"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </NodeResizeControl>
+        ) : null
+      }
     >
       <div className="flex flex-wrap items-center gap-1">
         <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">

@@ -61,7 +61,7 @@ flowchart LR
 | | `Branch (If / Ternary)` | Dual-mode branching: `if / else` for control flow or `? :` / `&&` for JSX rendering. |
 | | `Switch / Case` | Routes flow or JSX through matching `case` values and an optional `default`. |
 | | `List .map()` | Iterates over arrays/state and renders a keyed JSX template per item. |
-| **Component, JSX & Styles** | `React Component` | Component root (`App`, etc.) with typed props and `export default` toggle. |
+| **Component, JSX & Styles** | `React Component` | Visual scope container for component-level hooks, functions, handlers, JSX, and styles; supports typed props and `export default`. |
 | | `JSX Element` | Any HTML tag or component (`div`, `button`, `input`, `h2`, `ul`, `li`, etc.) with attributes and `{expr}` text. |
 | | `Styles Block` | Visual layout/color/border editor generating Inline styles, Tailwind classes, or CSS Modules. |
 

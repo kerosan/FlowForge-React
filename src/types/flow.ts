@@ -55,6 +55,8 @@ export interface ComponentNodeData extends Record<string, unknown> {
   name: string;
   props: PropField[];
   exportDefault: boolean;
+  scopeWidth?: number;
+  scopeHeight?: number;
 }
 
 export interface StoreNodeData extends Record<string, unknown> {

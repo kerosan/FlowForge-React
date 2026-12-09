@@ -34,7 +34,11 @@ import type {
   StudioNodeData,
   StudioNodeType,
 } from './types/flow';
-import { applyDagreLayout, decorateEdge } from './utils/layout';
+import {
+  applyDagreLayout,
+  decorateEdge,
+  groupComponentScopeNodes,
+} from './utils/layout';
 
 const STORAGE_KEY = 'flowforge_react_graph_v1';
 
@@ -45,7 +49,7 @@ function loadInitialGraph(): { nodes: StudioNode[]; edges: StudioEdge[] } {
       const parsed = JSON.parse(raw) as { nodes?: StudioNode[]; edges?: StudioEdge[] };
       if (Array.isArray(parsed.nodes) && parsed.nodes.length > 0 && Array.isArray(parsed.edges)) {
         return {
-          nodes: parsed.nodes,
+          nodes: groupComponentScopeNodes(parsed.nodes),
           edges: parsed.edges.map(decorateEdge),
         };
       }
@@ -54,7 +58,7 @@ function loadInitialGraph(): { nodes: StudioNode[]; edges: StudioEdge[] } {
     // ignore invalid localStorage
   }
   return {
-    nodes: STUDIO_TEMPLATES[0].nodes,
+    nodes: groupComponentScopeNodes(STUDIO_TEMPLATES[0].nodes),
     edges: STUDIO_TEMPLATES[0].edges,
   };
 }
@@ -124,7 +128,7 @@ const StudioWorkspace: React.FC = () => {
         position,
         data: createDefaultNodeData(type),
       };
-      setNodes((nds) => [...nds, newNode]);
+      setNodes((nds) => groupComponentScopeNodes([...nds, newNode]));
       setSelectedNodeId(newNode.id);
     },
     [setNodes],
@@ -166,10 +170,12 @@ const StudioWorkspace: React.FC = () => {
   const handleNodeDataChange = useCallback(
     (nodeId: string, patch: Partial<StudioNodeData>) => {
       setNodes((nds) =>
-        nds.map((n) =>
-          n.id === nodeId
-            ? { ...n, data: { ...n.data, ...patch } as StudioNodeData }
-            : n,
+        groupComponentScopeNodes(
+          nds.map((n) =>
+            n.id === nodeId
+              ? { ...n, data: { ...n.data, ...patch } as StudioNodeData }
+              : n,
+          ),
         ),
       );
     },
@@ -178,7 +184,23 @@ const StudioWorkspace: React.FC = () => {
 
   const handleDeleteNode = useCallback(
     (nodeId: string) => {
-      setNodes((nds) => nds.filter((n) => n.id !== nodeId));
+      setNodes((nds) => {
+        const deletedParent = nds.find((node) => node.id === nodeId);
+        return nds
+          .filter((node) => node.id !== nodeId)
+          .map((node) => {
+            if (!deletedParent || node.parentId !== nodeId) return node;
+            return {
+              ...node,
+              parentId: undefined,
+              extent: undefined,
+              position: {
+                x: node.position.x + deletedParent.position.x,
+                y: node.position.y + deletedParent.position.y,
+              },
+            };
+          });
+      });
       setEdges((eds) => eds.filter((e) => e.source !== nodeId && e.target !== nodeId));
       setSelectedNodeId((curr) => (curr === nodeId ? null : curr));
     },
@@ -215,7 +237,7 @@ const StudioWorkspace: React.FC = () => {
       const tpl = STUDIO_TEMPLATES.find((t) => t.id === templateId);
       if (!tpl) return;
       setActiveTemplateId(templateId);
-      setNodes(tpl.nodes);
+      setNodes(groupComponentScopeNodes(tpl.nodes));
       setEdges(tpl.edges);
       setSelectedNodeId(null);
       setTimeout(() => fitView({ padding: 0.16, duration: 300 }), 40);
@@ -245,7 +267,7 @@ const StudioWorkspace: React.FC = () => {
           edges?: StudioEdge[];
         };
         if (Array.isArray(parsed.nodes) && Array.isArray(parsed.edges)) {
-          setNodes(parsed.nodes);
+          setNodes(groupComponentScopeNodes(parsed.nodes));
           setEdges(parsed.edges.map(decorateEdge));
           setSelectedNodeId(null);
           setTimeout(() => fitView({ padding: 0.16, duration: 300 }), 40);
